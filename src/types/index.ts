@@ -1,0 +1,57 @@
+// Mirrors supabase/schema.sql — keep these in sync.
+
+export type User = {
+  id: string;
+  username: string;
+  phone: string | null;
+  email: string | null;
+  avatar_url: string | null;
+  created_at: string;
+};
+
+export type Habit = {
+  id: string;
+  user_id: string;
+  name: string;
+  emoji: string | null;
+  frequency: string; // 'daily' | 'mon,wed,fri' etc.
+  time_of_day: string | null; // 'HH:mm:ss'
+  created_at: string;
+};
+
+export type HabitLog = {
+  id: string;
+  habit_id: string;
+  user_id: string;
+  photo_url: string;
+  caption: string | null;
+  logged_at: string;
+};
+
+export type Follow = {
+  id: string;
+  follower_id: string;
+  following_id: string;
+  status: "accepted" | "pending";
+  created_at: string;
+};
+
+// Convenience joined shape used by the Home Feed screen
+export type FeedItem = HabitLog & {
+  habit: Pick<Habit, "id" | "name" | "emoji">;
+  user: Pick<User, "id" | "username" | "avatar_url">;
+};
+
+export type RootStackParamList = {
+  Onboarding: undefined;
+  Main: undefined;
+  CreateHabit: undefined;
+  Camera: { habitId?: string } | undefined;
+  HabitDetail: { habitId: string };
+};
+
+export type MainTabParamList = {
+  HomeFeed: undefined;
+  FriendsList: undefined;
+  Profile: undefined;
+};
