@@ -8,6 +8,7 @@ export type User = {
   phone: string | null;
   email: string | null;
   avatar_url: string | null;
+  bio?: string | null; // migrations/003_profile_bio.sql
   created_at: string;
 };
 
@@ -50,6 +51,7 @@ export type RootStackParamList = {
   CreateHabit: undefined;
   Camera: { habitId?: string } | undefined;
   HabitDetail: { habitId: string };
+  EditProfile: undefined;
 };
 
 export type MainTabParamList = {

@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { setStatusBarStyle } from "expo-status-bar";
 import { CameraView, useCameraPermissions, type CameraType } from "expo-camera";
 import { supabase } from "../lib/supabase";
 import type { Habit } from "../types";
@@ -56,6 +57,14 @@ export default function CameraScreen({ route, navigation }: any) {
   useEffect(() => {
     if (route.params?.habitId) setSelectedHabit(route.params.habitId);
   }, [route.params?.habitId]);
+
+  // Dark camera UI -> light status bar while this screen is on top.
+  useFocusEffect(
+    useCallback(() => {
+      setStatusBarStyle("light");
+      return () => setStatusBarStyle("auto");
+    }, [])
+  );
 
   // Refetch on every focus so a habit created in CreateHabit shows up
   // (and gets auto-selected) as soon as you land back here.

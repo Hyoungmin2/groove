@@ -297,6 +297,8 @@ export default function OnboardingScreen({ hasSession, onProfileComplete }: Prop
               placeholder="Password"
               placeholderTextColor="#A6A39F"
               secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
               value={loginPassword}
               onChangeText={setLoginPassword}
             />
@@ -360,6 +362,8 @@ export default function OnboardingScreen({ hasSession, onProfileComplete }: Prop
               placeholder="Password"
               placeholderTextColor="#A6A39F"
               secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
               value={password}
               onChangeText={setPassword}
             />

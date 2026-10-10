@@ -57,10 +57,29 @@ const config: ExpoConfig = {
         barcodeScannerEnabled: false,
       },
     ],
-    "expo-font"
-    // Week 5: add the native widget extension config plugin here
-    // (e.g. `react-native-android-widget` / `@bacons/apple-targets` or a
-    // custom config plugin) once the widget spec is locked.
+    "expo-font",
+    // iOS home-screen widget: latest snap from someone you follow.
+    // Layout: src/widgets/FriendSnapWidget.tsx, data: src/lib/widget.ts.
+    // Needs a dev build (not Expo Go). App + widget share the App Group
+    // `group.com.groove.app` for the downloaded photo.
+    [
+      "expo-widgets",
+      {
+        groupIdentifier: "group.com.groove.app",
+        widgets: [
+          {
+            name: "FriendSnap",
+            displayName: "Groove",
+            description: "Your friends' latest snaps",
+            ios: {
+              supportedFamilies: ["systemSmall", "systemLarge"],
+              contentMarginsDisabled: true,
+            },
+            android: null,
+          },
+        ],
+      },
+    ],
   ],
   extra: {
     supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL,

@@ -16,6 +16,7 @@ create table public.users (
   phone text,
   email text,
   avatar_url text,
+  bio text check (bio is null or char_length(bio) <= 150),
   created_at timestamptz not null default now()
 );
 
@@ -93,7 +94,7 @@ create policy "users can update their own row"
 -- your own email/phone should come from supabase.auth.getUser() instead,
 -- which is the canonical copy anyway.
 revoke select on public.users from authenticated;
-grant select (id, username, first_name, last_name, avatar_url, created_at)
+grant select (id, username, first_name, last_name, avatar_url, bio, created_at)
   on public.users to authenticated;
 
 -- habits: readable by the owner AND by anyone who follows them (needed so a

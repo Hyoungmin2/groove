@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { supabase } from "../lib/supabase";
 import { getSignedPhotoUrls } from "../lib/photos";
+import { refreshFriendWidget } from "../lib/widget";
 import type { FeedItem, Habit } from "../types";
 
 // Week 2 target per the sprint doc. Wired to real Supabase queries now so
@@ -68,6 +69,7 @@ export default function HomeFeedScreen({ navigation }: any) {
     const rows = (feedRows as unknown as FeedItem[]) ?? [];
     const urls = await getSignedPhotoUrls(rows.map((r) => r.photo_url));
     setFeed(rows.map((r) => ({ ...r, signedUrl: urls[r.photo_url] })));
+    refreshFriendWidget(); // pull-to-refresh also updates the home-screen widget
   }, []);
 
   useFocusEffect(

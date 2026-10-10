@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, AppState, View } from "react-native";
 import { NavigationContainer, StackActions } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
+import { clearFriendWidget, refreshFriendWidget } from "../lib/widget";
 import type { MainTabParamList, RootStackParamList } from "../types";
 
 import OnboardingScreen from "../screens/OnboardingScreen";
@@ -14,6 +15,7 @@ import CameraScreen from "../screens/CameraScreen";
 import HabitDetailScreen from "../screens/HabitDetailScreen";
 import ProfileScreen from "../screens/ProfileScreen";
 import FriendsListScreen from "../screens/FriendsListScreen";
+import EditProfileScreen from "../screens/EditProfileScreen";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
@@ -73,6 +75,7 @@ export default function RootNavigator() {
       setSession(session);
       if (!session) {
         setNeedsProfile(false);
+        clearFriendWidget();
         return;
       }
       // Only re-check the profile row on an actual sign-in (e.g. right
@@ -88,6 +91,19 @@ export default function RootNavigator() {
     });
     return () => sub.subscription.unsubscribe();
   }, []);
+
+  // Keep the iOS home-screen widget fresh: whenever we're signed in and the
+  // app comes to the foreground, pull the newest friend snap into it.
+  // (No-op in Expo Go / Android — see src/lib/widget.ts.)
+  const signedIn = !!session && !needsProfile;
+  useEffect(() => {
+    if (!signedIn) return;
+    refreshFriendWidget();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") refreshFriendWidget();
+    });
+    return () => sub.remove();
+  }, [signedIn]);
 
   if (loading) {
     return (
@@ -122,6 +138,11 @@ export default function RootNavigator() {
             />
             <Stack.Screen name="CreateHabit" component={CreateHabitScreen} options={{ title: "New habit" }} />
             <Stack.Screen name="HabitDetail" component={HabitDetailScreen} options={{ title: "" }} />
+            <Stack.Screen
+              name="EditProfile"
+              component={EditProfileScreen}
+              options={{ headerShown: false, presentation: "modal" }}
+            />
           </>
         )}
       </Stack.Navigator>
