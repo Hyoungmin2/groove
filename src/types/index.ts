@@ -41,8 +41,9 @@ export type Follow = {
 
 // Convenience joined shape used by the Home Feed screen
 export type FeedItem = HabitLog & {
-  habit: Pick<Habit, "id" | "name" | "emoji">;
-  user: Pick<User, "id" | "username" | "avatar_url">;
+  // Joined rows — null when RLS hides them or they were deleted.
+  habit: Pick<Habit, "id" | "name" | "emoji"> | null;
+  user: Pick<User, "id" | "username" | "avatar_url"> | null;
 };
 
 export type RootStackParamList = {

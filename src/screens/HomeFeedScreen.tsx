@@ -123,13 +123,17 @@ export default function HomeFeedScreen({ navigation }: any) {
       renderItem={({ item }) => (
         <Pressable
           style={styles.feedCard}
-          onPress={() => navigation.navigate("HabitDetail", { habitId: item.habit.id })}
+          disabled={!item.habit}
+          onPress={() => item.habit && navigation.navigate("HabitDetail", { habitId: item.habit.id })}
         >
           {item.signedUrl && (
             <Image source={{ uri: item.signedUrl }} style={styles.feedImage} />
           )}
           <Text style={styles.feedCaption}>
-            {item.user.username} · {item.habit.emoji} {item.habit.name}
+            {/* habit/user come from joins and can be null if RLS hides the
+                row (or it was deleted) — never let one bad row crash the feed. */}
+            {item.user?.username ?? "someone"}
+            {item.habit ? ` · ${item.habit.emoji ?? ""} ${item.habit.name}` : ""}
           </Text>
         </Pressable>
       )}
