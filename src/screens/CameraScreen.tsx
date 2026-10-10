@@ -12,7 +12,9 @@ import {
 import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { setStatusBarStyle } from "expo-status-bar";
-import { CameraView, useCameraPermissions, type CameraType } from "expo-camera";
+import { requireOptionalNativeModule } from "expo";
+import type { CameraType, CameraView as CameraViewRef } from "expo-camera";
+import * as ImagePicker from "expo-image-picker";
 import { supabase } from "../lib/supabase";
 import type { Habit } from "../types";
 
@@ -25,6 +27,21 @@ import type { Habit } from "../types";
 // `habit-photos` bucket -> insert a habit_logs row holding the storage PATH
 // (screens resolve signed URLs at render time, see src/lib/photos.ts).
 
+// expo-camera (in-app live viewfinder) is a native module. If the installed
+// app binary was built before it was added, a plain `import "expo-camera"`
+// would crash the whole app on launch. So load it only if the native side
+// exists, and otherwise fall back to expo-image-picker, which opens the
+// phone's own camera app (the Week 3 behaviour) — still works, just not live.
+const CameraLib: typeof import("expo-camera") | null = (() => {
+  try {
+    if (!requireOptionalNativeModule("ExpoCamera")) return null;
+    return require("expo-camera");
+  } catch {
+    return null;
+  }
+})();
+const useCamPermissions = CameraLib?.useCameraPermissions ?? ImagePicker.useCameraPermissions;
+
 const YELLOW = "#EFF621";
 const INK = "#2A2B04";
 const BG = "#111110";
@@ -33,8 +50,11 @@ export default function CameraScreen({ route, navigation }: any) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const isFocused = useIsFocused();
-  const cameraRef = useRef<CameraView>(null);
-  const [permission, requestPermission] = useCameraPermissions();
+  const cameraRef = useRef<CameraViewRef>(null);
+  const [permission, requestPermission] = useCamPermissions();
+  // Live viewfinder when expo-camera is available; flips to the system
+  // camera if it's missing or fails to start on this device.
+  const [systemCamera, setSystemCamera] = useState(!CameraLib);
 
   const [facing, setFacing] = useState<CameraType>("back");
   const [flashOn, setFlashOn] = useState(false);
@@ -101,6 +121,16 @@ export default function CameraScreen({ route, navigation }: any) {
   }, [permission?.status]);
 
   async function snap() {
+    if (systemCamera) {
+      setError(null);
+      try {
+        const result = await ImagePicker.launchCameraAsync({ quality: 0.7 });
+        if (!result.canceled) setPhotoUri(result.assets[0].uri);
+      } catch (e: any) {
+        setError(e?.message ?? "Couldn't open the camera.");
+      }
+      return;
+    }
     if (!cameraRef.current || !cameraReady || capturing) return;
     setCapturing(true);
     setError(null);
@@ -174,18 +204,26 @@ export default function CameraScreen({ route, navigation }: any) {
     );
   } else if (photoUri) {
     viewfinder = <Image source={{ uri: photoUri }} style={StyleSheet.absoluteFill} />;
+  } else if (systemCamera || !CameraLib) {
+    viewfinder = (
+      <Pressable style={styles.permBox} onPress={snap}>
+        <Text style={{ fontSize: 40 }}>📸</Text>
+        <Text style={styles.permText}>Tap the shutter to take a snap</Text>
+      </Pressable>
+    );
   } else if (isFocused) {
     // Only mount the camera while this screen is on top, so it isn't
     // running behind the feed.
+    const LiveCamera = CameraLib.CameraView;
     viewfinder = (
-      <CameraView
+      <LiveCamera
         ref={cameraRef}
         style={StyleSheet.absoluteFill}
         facing={facing}
         flash={flashOn ? "on" : "off"}
         mirror={facing === "front"}
         onCameraReady={() => setCameraReady(true)}
-        onMountError={(e) => setError(e.message)}
+        onMountError={() => setSystemCamera(true)}
       />
     );
   }
@@ -263,18 +301,23 @@ export default function CameraScreen({ route, navigation }: any) {
         </View>
       ) : (
         <View style={styles.controls}>
-          <Pressable style={styles.sideBtn} onPress={() => setFlashOn((f) => !f)}>
+          <Pressable
+            style={[styles.sideBtn, systemCamera && { opacity: 0 }]}
+            disabled={systemCamera}
+            onPress={() => setFlashOn((f) => !f)}
+          >
             <Text style={[styles.sideBtnText, flashOn && { color: YELLOW }]}>⚡︎</Text>
           </Pressable>
           <Pressable
             style={styles.shutterOuter}
             onPress={snap}
-            disabled={!permission?.granted || !cameraReady || capturing}
+            disabled={!permission?.granted || (!systemCamera && !cameraReady) || capturing}
           >
             <View style={[styles.shutterInner, capturing && { opacity: 0.6 }]} />
           </Pressable>
           <Pressable
-            style={styles.sideBtn}
+            style={[styles.sideBtn, systemCamera && { opacity: 0 }]}
+            disabled={systemCamera}
             onPress={() => {
               setCameraReady(false);
               setFacing((f) => (f === "back" ? "front" : "back"));
