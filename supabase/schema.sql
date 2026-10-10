@@ -180,7 +180,7 @@ create policy "habit photos readable by owner or followers"
     )
   );
 
-create policy "habit photos writable by owner"
+create policy "users can upload to their own folder in habit-photos"
   on storage.objects for insert
   with check (
     bucket_id = 'habit-photos'
