@@ -18,10 +18,10 @@ export default function ProfileScreen() {
       // supabase.auth.getUser() (userData above) instead.
       const { data: u } = await supabase
         .from("users")
-        .select("id, username, avatar_url, created_at")
+        .select("id, username, first_name, last_name, avatar_url, created_at")
         .eq("id", uid)
         .single();
-      setProfile(u);
+      setProfile(u ? { ...u, phone: null, email: null } : null);
       const { data: h } = await supabase.from("habits").select("*").eq("user_id", uid);
       setHabits(h ?? []);
     })();

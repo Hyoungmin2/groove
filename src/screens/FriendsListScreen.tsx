@@ -19,9 +19,13 @@ export default function FriendsListScreen() {
     // here anyway.
     const { data } = await supabase
       .from("follows")
-      .select("following:users!follows_following_id_fkey(id, username, avatar_url, created_at)")
+      .select(
+        "following:users!follows_following_id_fkey(id, username, first_name, last_name, avatar_url, created_at)"
+      )
       .eq("follower_id", uid);
-    setFollowing((data ?? []).map((r: any) => r.following));
+    setFollowing(
+      (data ?? []).map((r: any) => ({ ...r.following, phone: null, email: null }))
+    );
   }
 
   useEffect(() => {
@@ -36,10 +40,10 @@ export default function FriendsListScreen() {
     }
     const { data } = await supabase
       .from("users")
-      .select("id, username, avatar_url, created_at")
+      .select("id, username, first_name, last_name, avatar_url, created_at")
       .ilike("username", `%${text.trim()}%`)
       .limit(20);
-    setResults(data ?? []);
+    setResults((data ?? []).map((u) => ({ ...u, phone: null, email: null })));
   }
 
   async function follow(user: User) {

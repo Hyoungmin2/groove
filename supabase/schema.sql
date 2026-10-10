@@ -1,5 +1,9 @@
 -- Groove v1 schema — run this in the Supabase SQL editor for a fresh project.
 -- Matches src/types/index.ts. Keep both in sync if you change this file.
+--
+-- If you already have a live project from before Week 3 (OTP-only auth),
+-- don't re-run this whole file — run supabase/migrations/002_password_auth_and_profile.sql
+-- instead, which adds just the new first_name/last_name columns + grants.
 
 create extension if not exists "pgcrypto";
 
@@ -7,6 +11,8 @@ create extension if not exists "pgcrypto";
 create table public.users (
   id uuid primary key references auth.users(id) on delete cascade,
   username text unique not null,
+  first_name text,
+  last_name text,
   phone text,
   email text,
   avatar_url text,
@@ -87,7 +93,8 @@ create policy "users can update their own row"
 -- your own email/phone should come from supabase.auth.getUser() instead,
 -- which is the canonical copy anyway.
 revoke select on public.users from authenticated;
-grant select (id, username, avatar_url, created_at) on public.users to authenticated;
+grant select (id, username, first_name, last_name, avatar_url, created_at)
+  on public.users to authenticated;
 
 -- habits: readable by the owner AND by anyone who follows them (needed so a
 -- friend tapping a photo in the feed can open Habit Detail/Archive and see

@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { useFocusEffect } from "@react-navigation/native";
+import { StackActions, useFocusEffect } from "@react-navigation/native";
 import {
   FlatList,
   Image,
@@ -100,7 +100,7 @@ export default function HomeFeedScreen({ navigation }: any) {
             renderItem={({ item }) => (
               <Pressable
                 style={styles.habitChip}
-                onPress={() => navigation.navigate("Camera", { habitId: item.id })}
+                onPress={() => navigation.dispatch(StackActions.popTo("Camera", { habitId: item.id }))}
               >
                 <Text style={styles.habitEmoji}>{item.emoji ?? "🔥"}</Text>
                 <Text style={styles.habitName}>{item.name}</Text>

@@ -3,6 +3,8 @@
 export type User = {
   id: string;
   username: string;
+  first_name: string | null;
+  last_name: string | null;
   phone: string | null;
   email: string | null;
   avatar_url: string | null;
@@ -44,7 +46,7 @@ export type FeedItem = HabitLog & {
 
 export type RootStackParamList = {
   Onboarding: undefined;
-  Main: undefined;
+  Main: { screen?: keyof MainTabParamList } | undefined;
   CreateHabit: undefined;
   Camera: { habitId?: string } | undefined;
   HabitDetail: { habitId: string };
@@ -52,6 +54,7 @@ export type RootStackParamList = {
 
 export type MainTabParamList = {
   HomeFeed: undefined;
+  Snap: undefined; // tab button only — pops back to the Camera root
   FriendsList: undefined;
   Profile: undefined;
 };
