@@ -12,6 +12,15 @@ export type User = {
   created_at: string;
 };
 
+export type Routine = {
+  id: string;
+  user_id: string;
+  name: string;
+  description: string | null;
+  days: string; // 'daily' | 'sat,sun' | 'mon,wed,fri' ... (migrations/004)
+  created_at: string;
+};
+
 export type Habit = {
   id: string;
   user_id: string;
@@ -19,6 +28,9 @@ export type Habit = {
   emoji: string | null;
   frequency: string; // 'daily' | 'mon,wed,fri' etc.
   time_of_day: string | null; // 'HH:mm:ss'
+  routine_id?: string | null; // migrations/004
+  position?: number; // order inside its routine
+  is_private?: boolean; // hidden from followers
   created_at: string;
 };
 
@@ -28,6 +40,8 @@ export type HabitLog = {
   user_id: string;
   photo_url: string;
   caption: string | null;
+  caption_x?: number | null; // story-text center, 0..1 of photo width
+  caption_y?: number | null; // story-text center, 0..1 of photo height
   logged_at: string;
 };
 
@@ -49,15 +63,17 @@ export type FeedItem = HabitLog & {
 export type RootStackParamList = {
   Onboarding: undefined;
   Main: { screen?: keyof MainTabParamList } | undefined;
-  CreateHabit: undefined;
+  CreateHabit: { routineId?: string } | undefined;
   Camera: { habitId?: string } | undefined;
   HabitDetail: { habitId: string };
   EditProfile: undefined;
+  FriendsList: undefined;
+  RoutineDetail: { routineId: string };
+  EditRoutine: { routineId?: string } | undefined;
 };
 
 export type MainTabParamList = {
   HomeFeed: undefined;
   Snap: undefined; // tab button only — pops back to the Camera root
-  FriendsList: undefined;
   Profile: undefined;
 };

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, AppState, View } from "react-native";
 import { NavigationContainer, StackActions } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import { createBottomTabNavigator, type BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 import { clearFriendWidget, refreshFriendWidget } from "../lib/widget";
@@ -16,6 +16,9 @@ import HabitDetailScreen from "../screens/HabitDetailScreen";
 import ProfileScreen from "../screens/ProfileScreen";
 import FriendsListScreen from "../screens/FriendsListScreen";
 import EditProfileScreen from "../screens/EditProfileScreen";
+import RoutineDetailScreen from "../screens/RoutineDetailScreen";
+import EditRoutineScreen from "../screens/EditRoutineScreen";
+import BottomNav, { type NavKey } from "../components/BottomNav";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
@@ -24,24 +27,32 @@ function EmptyScreen() {
   return null;
 }
 
+// Figma "BottomNavigation": feed / snap / profile in a floating pill.
+// "Snap" isn't a real tab — it pops back to the Camera, the root of the
+// logged-in stack (Locket-style). Friends moved off the tab bar (Figma has
+// three items); it's reachable from the feed header and the profile.
+function PillTabBar({ state, navigation }: BottomTabBarProps) {
+  const current = state.routes[state.index]?.name;
+  const active: NavKey = current === "Profile" ? "profile" : "feed";
+  return (
+    <BottomNav
+      active={active}
+      onPress={(key) => {
+        if (key === "snap") navigation.dispatch(StackActions.popTo("Camera"));
+        else navigation.navigate(key === "feed" ? "HomeFeed" : "Profile");
+      }}
+    />
+  );
+}
+
 function MainTabs() {
   return (
-    <Tab.Navigator screenOptions={{ headerShown: false }}>
+    <Tab.Navigator
+      screenOptions={{ headerShown: false }}
+      tabBar={(props) => <PillTabBar {...props} />}
+    >
       <Tab.Screen name="HomeFeed" component={HomeFeedScreen} options={{ title: "Feed" }} />
-      {/* Not a real tab: tapping it pops back to the camera, which is the
-          root of the logged-in stack (Locket-style). */}
-      <Tab.Screen
-        name="Snap"
-        component={EmptyScreen}
-        options={{ title: "📸 Snap" }}
-        listeners={({ navigation }) => ({
-          tabPress: (e) => {
-            e.preventDefault();
-            navigation.dispatch(StackActions.popTo("Camera"));
-          },
-        })}
-      />
-      <Tab.Screen name="FriendsList" component={FriendsListScreen} options={{ title: "Friends" }} />
+      <Tab.Screen name="Snap" component={EmptyScreen} options={{ title: "Snap" }} />
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ title: "Profile" }} />
     </Tab.Navigator>
   );
@@ -137,6 +148,17 @@ export default function RootNavigator() {
               options={{ headerShown: false, animation: "slide_from_bottom" }}
             />
             <Stack.Screen name="CreateHabit" component={CreateHabitScreen} options={{ title: "New habit" }} />
+            <Stack.Screen name="FriendsList" component={FriendsListScreen} options={{ title: "Friends" }} />
+            <Stack.Screen
+              name="RoutineDetail"
+              component={RoutineDetailScreen}
+              options={{ headerShown: false }}
+            />
+            <Stack.Screen
+              name="EditRoutine"
+              component={EditRoutineScreen}
+              options={{ headerShown: false, presentation: "modal" }}
+            />
             <Stack.Screen name="HabitDetail" component={HabitDetailScreen} options={{ title: "" }} />
             <Stack.Screen
               name="EditProfile"

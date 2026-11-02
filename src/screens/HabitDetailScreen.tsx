@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { FlatList, Image, StyleSheet, Text, View } from "react-native";
+import { FlatList, Image, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { PlacedCaption } from "../components/StoryCaption";
 import { supabase } from "../lib/supabase";
 import { getSignedPhotoUrls } from "../lib/photos";
 import type { Habit, HabitLog } from "../types";
@@ -13,6 +14,8 @@ type HabitLogWithUrl = HabitLog & { signedUrl?: string };
 
 export default function HabitDetailScreen({ route }: any) {
   const { habitId } = route.params as { habitId: string };
+  const { width } = useWindowDimensions();
+  const thumbW = (width - 8) * 0.33;
   const [habit, setHabit] = useState<Habit | null>(null);
   const [logs, setLogs] = useState<HabitLogWithUrl[]>([]);
 
@@ -50,7 +53,10 @@ export default function HabitDetailScreen({ route }: any) {
       }
       renderItem={({ item }) =>
         item.signedUrl ? (
-          <Image source={{ uri: item.signedUrl }} style={styles.thumb} />
+          <View style={styles.thumb}>
+            <Image source={{ uri: item.signedUrl }} style={StyleSheet.absoluteFill} />
+            <PlacedCaption text={item.caption} x={item.caption_x} y={item.caption_y} boxWidth={thumbW} />
+          </View>
         ) : (
           <View style={styles.thumb} />
         )

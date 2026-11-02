@@ -16,9 +16,11 @@ import { setStatusBarStyle } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
 import { supabase } from "../lib/supabase";
 import { getSignedPhotoUrls } from "../lib/photos";
-import type { Habit, User } from "../types";
+import type { Habit, Routine, User } from "../types";
+import { BOTTOM_NAV_SPACE } from "../ui/theme";
 
-// Profile — implements Figma "profile" (Groove file, node 3525:4681).
+// Profile — implements Figma "profile" (Groove file, node 3525:4681) and
+// "profile - routines" (High-fidelity screens, 3832:15233) for the Routines tab.
 // Every snap you take on the Camera screen lands here: the newest one becomes
 // the backdrop, "All snaps" fans out your latest three, and each habit gets
 // its own stack (big latest + two smaller previous) with a count and
@@ -34,6 +36,7 @@ const C = {
   text: "#393735", // text/default/default
   textSecondary: "#706D6A",
   textTertiary: "#A6A39F",
+  textOnBrand: "#2A2B04",
 };
 const F = {
   heading: "AveriaSerifLibre_700Bold",
@@ -59,10 +62,11 @@ export default function ProfileScreen({ navigation }: any) {
   const { width } = useWindowDimensions();
   const [profile, setProfile] = useState<User | null>(null);
   const [habits, setHabits] = useState<Habit[]>([]);
+  const [routines, setRoutines] = useState<Routine[]>([]);
   const [logs, setLogs] = useState<Log[]>([]);
   const [followers, setFollowers] = useState(0);
   const [following, setFollowing] = useState(0);
-  const [tab, setTab] = useState<"Snaps" | "Habits" | "Stats">("Snaps");
+  const [tab, setTab] = useState<"Snaps" | "Routines" | "Stats">("Snaps");
 
   const load = useCallback(async () => {
     const { data: userData } = await supabase.auth.getUser();
@@ -71,7 +75,7 @@ export default function ProfileScreen({ navigation }: any) {
 
     // phone/email are never exposed via the users table — see "users column
     // privacy" in supabase/schema.sql.
-    const [{ data: u }, { data: h }, { data: l }, fr, fg] = await Promise.all([
+    const [{ data: u }, { data: h }, { data: l }, fr, fg, { data: r }] = await Promise.all([
       supabase
         .from("users")
         .select("id, username, first_name, last_name, avatar_url, bio, created_at")
@@ -94,10 +98,13 @@ export default function ProfileScreen({ navigation }: any) {
         .select("id", { count: "exact", head: true })
         .eq("follower_id", uid)
         .eq("status", "accepted"),
+      // empty until migrations/004_routines_and_captions.sql has been run
+      supabase.from("routines").select("*").eq("user_id", uid).order("created_at"),
     ]);
 
     setProfile(u ? { ...u, phone: null, email: null } : null);
     setHabits(h ?? []);
+    setRoutines(r ?? []);
     setFollowers(fr.count ?? 0);
     setFollowing(fg.count ?? 0);
 
@@ -152,7 +159,7 @@ export default function ProfileScreen({ navigation }: any) {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 44 }}>
+    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: BOTTOM_NAV_SPACE + 24 }}>
       {/* backdrop: your latest snap */}
       <View style={styles.backdrop}>
         {backdrop ? (
@@ -191,10 +198,10 @@ export default function ProfileScreen({ navigation }: any) {
             <Text style={styles.name}>{name}</Text>
             <Text style={styles.handle}>@{profile?.username ?? ""}</Text>
           </View>
-          <View style={styles.followRow}>
+          <Pressable style={styles.followRow} onPress={() => navigation.navigate("FriendsList")}>
             <Text style={styles.handle}>{followers} followers</Text>
             <Text style={styles.handle}>{following} following</Text>
-          </View>
+          </Pressable>
           {profile?.bio ? (
             <Text style={styles.bio}>{profile.bio}</Text>
           ) : (
@@ -211,6 +218,10 @@ export default function ProfileScreen({ navigation }: any) {
             <Text style={styles.summaryLabel}>Snaps</Text>
           </View>
           <View style={[styles.summaryCard, styles.summaryList]}>
+            <Pressable style={styles.summaryCell} onPress={() => setTab("Routines")}>
+              <Text style={styles.summaryNum}>{routines.length}</Text>
+              <Text style={styles.summaryLabel}>Routines</Text>
+            </Pressable>
             <View style={styles.summaryCell}>
               <Text style={styles.summaryNum}>{habits.length}</Text>
               <Text style={styles.summaryLabel}>Habits</Text>
@@ -226,7 +237,7 @@ export default function ProfileScreen({ navigation }: any) {
       {/* tabs + content */}
       <View style={styles.content}>
         <View style={styles.tabs}>
-          {(["Snaps", "Habits", "Stats"] as const).map((t) => (
+          {(["Snaps", "Routines", "Stats"] as const).map((t) => (
             <Pressable key={t} onPress={() => setTab(t)} style={[styles.tab, tab === t && styles.tabActive]}>
               <Text style={[styles.tabText, tab === t && { color: C.text }]}>{t}</Text>
             </Pressable>
@@ -262,29 +273,101 @@ export default function ProfileScreen({ navigation }: any) {
           </View>
         )}
 
-        {tab === "Habits" && (
-          <View style={{ gap: 8, alignSelf: "stretch" }}>
-            {habits.map((h) => (
-              <Pressable
-                key={h.id}
-                style={styles.habitRow}
-                onPress={() => navigation.navigate("HabitDetail", { habitId: h.id })}
-              >
-                <Text style={styles.snapTitle}>
-                  {h.emoji ?? "🔥"} {h.name}
-                </Text>
-                <Text style={[styles.snapMeta, { color: C.textTertiary }]}>
-                  {logs.filter((x) => x.habit_id === h.id).length} snaps
-                </Text>
-              </Pressable>
-            ))}
-            {habits.length === 0 && <Text style={styles.empty}>No habits yet.</Text>}
+        {tab === "Routines" && (
+          <View style={{ gap: 16, alignSelf: "stretch" }}>
+            {routines.map((r) => {
+              const inRoutine = habits
+                .filter((h) => h.routine_id === r.id)
+                .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+              return (
+                <RoutineCard
+                  key={r.id}
+                  title={r.name}
+                  habits={inRoutine}
+                  onPress={() => navigation.navigate("RoutineDetail", { routineId: r.id })}
+                  onMore={() =>
+                    Alert.alert(r.name, undefined, [
+                      { text: "Open", onPress: () => navigation.navigate("RoutineDetail", { routineId: r.id }) },
+                      { text: "Edit routine", onPress: () => navigation.navigate("EditRoutine", { routineId: r.id }) },
+                      {
+                        text: "Delete routine",
+                        style: "destructive",
+                        onPress: async () => {
+                          const { error } = await supabase.from("routines").delete().eq("id", r.id);
+                          if (error) Alert.alert("Couldn't delete", error.message);
+                          load();
+                        },
+                      },
+                      { text: "Cancel", style: "cancel" },
+                    ])
+                  }
+                  onHabit={(id) => navigation.navigate("HabitDetail", { habitId: id })}
+                />
+              );
+            })}
+            {habits.some((h) => !h.routine_id) && (
+              <RoutineCard
+                title="Other habits"
+                habits={habits.filter((h) => !h.routine_id)}
+                onHabit={(id) => navigation.navigate("HabitDetail", { habitId: id })}
+              />
+            )}
+            {routines.length === 0 && (
+              <Text style={styles.empty}>Group your habits into a routine — like a slow Sunday morning.</Text>
+            )}
+            <Pressable style={styles.newRoutine} onPress={() => navigation.navigate("EditRoutine")}>
+              <Feather name="plus" size={16} color={C.textOnBrand} />
+              <Text style={styles.newRoutineText}>New routine</Text>
+            </Pressable>
           </View>
         )}
 
         {tab === "Stats" && <Text style={styles.empty}>Stats are coming soon.</Text>}
       </View>
     </ScrollView>
+  );
+}
+
+// Figma "Card (Slot)": title + ⋮, dashed divider, habits as stacked tags.
+function RoutineCard({
+  title,
+  habits,
+  onPress,
+  onMore,
+  onHabit,
+}: {
+  title: string;
+  habits: Habit[];
+  onPress?: () => void;
+  onMore?: () => void;
+  onHabit: (id: string) => void;
+}) {
+  return (
+    <Pressable style={styles.card} onPress={onPress} disabled={!onPress}>
+      <View style={styles.cardHeader}>
+        <Text style={styles.cardTitle} numberOfLines={1}>
+          {title}
+        </Text>
+        {onMore ? (
+          <Pressable onPress={onMore} hitSlop={10} accessibilityLabel={`${title} options`}>
+            <Feather name="more-vertical" size={20} color="#000" />
+          </Pressable>
+        ) : null}
+      </View>
+      <View style={styles.dashed} />
+      <View style={{ gap: 8, alignItems: "flex-start" }}>
+        {habits.map((h) => (
+          <Pressable key={h.id} style={styles.habitTag} onPress={() => onHabit(h.id)}>
+            <Text style={styles.habitTagText}>
+              {h.emoji ? `${h.emoji} ` : ""}
+              {h.name}
+            </Text>
+            {h.is_private ? <Feather name="lock" size={12} color={C.textSecondary} /> : null}
+          </Pressable>
+        ))}
+        {habits.length === 0 && <Text style={[styles.snapMeta, { color: C.textTertiary }]}>No habits yet</Text>}
+      </View>
+    </Pressable>
   );
 }
 
@@ -412,15 +495,39 @@ const styles = StyleSheet.create({
   snap: { borderWidth: 1, borderColor: C.border, backgroundColor: C.bgSecondary, overflow: "hidden" },
   snapTitle: { fontFamily: F.body, fontSize: 16, lineHeight: 18, color: C.text },
   snapMeta: { fontSize: 12, lineHeight: 13, color: C.text },
-  habitRow: {
+  card: {
+    backgroundColor: C.bg,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 16,
+    padding: 24,
+    gap: 16,
+  },
+  cardHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  cardTitle: { fontFamily: F.body, fontSize: 16, lineHeight: 18, color: "#000", flexShrink: 1 },
+  dashed: { borderTopWidth: 1, borderStyle: "dashed", borderColor: C.textTertiary },
+  habitTag: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    padding: 14,
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: C.border,
     backgroundColor: C.bgSecondary,
   },
+  habitTagText: { fontFamily: F.body, fontSize: 16, lineHeight: 18, color: C.text },
+  newRoutine: {
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 16,
+    backgroundColor: C.brand,
+  },
+  newRoutineText: { fontFamily: F.body, fontSize: 16, lineHeight: 18, color: C.textOnBrand },
   empty: { fontFamily: F.body, color: C.textTertiary, textAlign: "center", marginTop: 24, width: "100%" },
 });

@@ -7,8 +7,12 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
+import { Feather } from "@expo/vector-icons";
+import { PlacedCaption } from "../components/StoryCaption";
+import { BOTTOM_NAV_SPACE } from "../ui/theme";
 import { supabase } from "../lib/supabase";
 import { getSignedPhotoUrls } from "../lib/photos";
 import { refreshFriendWidget } from "../lib/widget";
@@ -20,6 +24,8 @@ import type { FeedItem, Habit } from "../types";
 type FeedItemWithUrl = FeedItem & { signedUrl?: string };
 
 export default function HomeFeedScreen({ navigation }: any) {
+  const { width } = useWindowDimensions();
+  const photoW = width - 32; // contentContainer padding 16 each side
   const [habits, setHabits] = useState<Habit[]>([]);
   const [feed, setFeed] = useState<FeedItemWithUrl[]>([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -92,6 +98,10 @@ export default function HomeFeedScreen({ navigation }: any) {
       keyExtractor={(item) => item.id}
       ListHeaderComponent={
         <View style={styles.habitsRow}>
+          <Pressable style={styles.friendsBtn} onPress={() => navigation.navigate("FriendsList")}>
+            <Feather name="users" size={16} color="#393735" />
+            <Text style={styles.friendsText}>Friends</Text>
+          </Pressable>
           {error && <Text style={styles.error}>{error}</Text>}
           <Text style={styles.sectionTitle}>Today's habits</Text>
           <FlatList
@@ -127,7 +137,16 @@ export default function HomeFeedScreen({ navigation }: any) {
           onPress={() => item.habit && navigation.navigate("HabitDetail", { habitId: item.habit.id })}
         >
           {item.signedUrl && (
-            <Image source={{ uri: item.signedUrl }} style={styles.feedImage} />
+            <View>
+              <Image source={{ uri: item.signedUrl }} style={styles.feedImage} />
+              {/* story text typed on the camera screen */}
+              <PlacedCaption
+                text={item.caption}
+                x={item.caption_x}
+                y={item.caption_y}
+                boxWidth={photoW}
+              />
+            </View>
           )}
           <Text style={styles.feedCaption}>
             {/* habit/user come from joins and can be null if RLS hides the
@@ -143,7 +162,7 @@ export default function HomeFeedScreen({ navigation }: any) {
           show up here.
         </Text>
       }
-      contentContainerStyle={{ padding: 16, gap: 12 }}
+      contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: BOTTOM_NAV_SPACE + 16 }}
     />
   );
 }
@@ -151,6 +170,19 @@ export default function HomeFeedScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#fff" },
   habitsRow: { gap: 8, marginBottom: 8 },
+  friendsBtn: {
+    alignSelf: "flex-end",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#DDDAD4",
+    backgroundColor: "#F9F6EF",
+  },
+  friendsText: { fontSize: 14, color: "#393735" },
   sectionTitle: { fontSize: 18, fontWeight: "700", marginTop: 8 },
   habitChip: {
     backgroundColor: "#F4F4F5",

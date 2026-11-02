@@ -20,6 +20,17 @@ create table public.users (
   created_at timestamptz not null default now()
 );
 
+-- routines: an ordered group of habits ("Weekend routine"), see
+-- migrations/004_routines_and_captions.sql
+create table public.routines (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.users(id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 60),
+  description text check (description is null or char_length(description) <= 140),
+  days text not null default 'daily', -- 'daily' | 'sat,sun' | ...
+  created_at timestamptz not null default now()
+);
+
 -- habits: things a user is trying to build
 create table public.habits (
   id uuid primary key default gen_random_uuid(),
@@ -28,6 +39,9 @@ create table public.habits (
   emoji text,
   frequency text not null default 'daily', -- 'daily' | 'mon,wed,fri' | ...
   time_of_day time,
+  routine_id uuid references public.routines(id) on delete set null,
+  position int not null default 0, -- order inside its routine
+  is_private boolean not null default false, -- hidden from followers
   created_at timestamptz not null default now()
 );
 
@@ -41,7 +55,9 @@ create table public.habit_logs (
   habit_id uuid not null references public.habits(id) on delete cascade,
   user_id uuid not null references public.users(id) on delete cascade,
   photo_url text not null,
-  caption text,
+  caption text check (caption is null or char_length(caption) <= 80),
+  caption_x real check (caption_x is null or caption_x between 0 and 1),
+  caption_y real check (caption_y is null or caption_y between 0 and 1),
   logged_at timestamptz not null default now()
 );
 
@@ -62,6 +78,8 @@ create index habit_logs_user_id_idx on public.habit_logs (user_id, logged_at des
 create index habit_logs_habit_id_idx on public.habit_logs (habit_id, logged_at desc);
 create index follows_follower_idx on public.follows (follower_id);
 create index follows_following_idx on public.follows (following_id);
+create index routines_user_id_idx on public.routines (user_id, created_at);
+create index habits_routine_id_idx on public.habits (routine_id, position);
 
 -- Row Level Security ---------------------------------------------------
 
@@ -69,6 +87,7 @@ alter table public.users enable row level security;
 alter table public.habits enable row level security;
 alter table public.habit_logs enable row level security;
 alter table public.follows enable row level security;
+alter table public.routines enable row level security;
 
 -- users: anyone signed in can read profiles (needed for feed/friends list);
 -- you can only edit your own row.
@@ -108,7 +127,8 @@ create policy "habits are readable by their owner"
 create policy "habits are readable by followers"
   on public.habits for select
   using (
-    exists (
+    not habits.is_private
+    and exists (
       select 1 from public.follows f
       where f.follower_id = auth.uid()
         and f.following_id = habits.user_id
@@ -127,13 +147,40 @@ create policy "habit_logs readable by owner or followers"
   on public.habit_logs for select
   using (
     auth.uid() = user_id
-    or exists (
+    or (
+      exists (
+        select 1 from public.follows f
+        where f.follower_id = auth.uid()
+          and f.following_id = habit_logs.user_id
+          and f.status = 'accepted'
+      )
+      and not exists (
+        select 1 from public.habits h
+        where h.id = habit_logs.habit_id and h.is_private
+      )
+    )
+  );
+
+-- routines: same shape as habits — owner + followers read, owner writes.
+create policy "routines are readable by their owner"
+  on public.routines for select
+  using (auth.uid() = user_id);
+
+create policy "routines are readable by followers"
+  on public.routines for select
+  using (
+    exists (
       select 1 from public.follows f
       where f.follower_id = auth.uid()
-        and f.following_id = habit_logs.user_id
+        and f.following_id = routines.user_id
         and f.status = 'accepted'
     )
   );
+
+create policy "routines are writable by their owner"
+  on public.routines for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
 
 create policy "habit_logs writable by owner"
   on public.habit_logs for insert
@@ -152,6 +199,25 @@ create policy "follows writable by the follower"
 create policy "follows deletable by the follower"
   on public.follows for delete
   using (auth.uid() = follower_id);
+
+-- Data API grants (habits / habit_logs / follows) ----------------------
+-- Supabase stops auto-granting Data API (PostgREST/GraphQL) access to
+-- NEWLY CREATED public-schema tables starting 2026-10-30 (announced by
+-- email). These three tables were created before that date on the live
+-- project, so they're unaffected there — but this schema.sql is also what
+-- runs on a brand-new project, a preview branch, or a local
+-- `supabase db reset`, and any of those happening after 2026-10-30 would
+-- create these tables with NO Data API access at all, failing with
+-- "permission denied" the instant the app queries them (the same failure
+-- mode as the users-table upsert bug from Week 3). Adding the grants
+-- explicitly here makes schema.sql correct regardless of when/where it
+-- runs. No column-scoping needed here (unlike users, which hides
+-- phone/email) — RLS policies above already restrict which ROWS each
+-- grant can actually touch.
+grant select, insert, update, delete on public.habits to authenticated;
+grant select, insert on public.habit_logs to authenticated;
+grant select, insert, delete on public.follows to authenticated;
+grant select, insert, update, delete on public.routines to authenticated;
 
 -- Storage security ---------------------------------------------------
 -- Create the "habit-photos" bucket in the Supabase dashboard (Storage tab)
