@@ -21,13 +21,13 @@ archive per habit. Habits can also be grouped into routines (e.g. a
 - **Profile** — basic info + sign out.
 - **Friends List** — search by username, follow (one-way, no approval).
 - **iOS home-screen widget** — a native WidgetKit extension (via
-  `expo-widgets`) that shows habit/streak state directly on the home
-  screen, sharing data with the app through an App Group.
+  `expo-widgets`) that surfaces friends' latest habit snaps directly on the
+  home screen, sharing data with the app through an App Group.
 
 ## Security / data access
 
 Groove treats habit logs and photos as data only the logger and their
-accepted followers should see, not public content:
+followers should see, not public content:
 
 - **Row-level security everywhere.** `habits` and `habit_logs` are gated by
   Postgres RLS policies keyed off the follow graph in `supabase/schema.sql`
@@ -38,9 +38,10 @@ accepted followers should see, not public content:
   username but never a phone number or email straight out of Postgres.
 - **Private storage, signed URLs only.** The `habit-photos` bucket is
   private (not a public bucket); the app never stores or serves a public
-  URL. Every photo is fetched through a short-lived signed URL generated
-  server-side (`src/lib/photos.ts`), scoped per-request to users the RLS
-  policies already allow to see that log.
+  URL. Every photo is fetched through a short-lived signed URL generated on
+  request (`src/lib/photos.ts`) and gated by storage RLS policies, so a
+  user can only ever get a signed URL for a photo they're already allowed
+  to see.
 
 ## Custom dev client + EAS build pipeline
 
