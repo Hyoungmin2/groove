@@ -9,8 +9,10 @@ archive per habit. Habits can also be grouped into routines (e.g. a
 
 ## What's wired up
 
-- **Onboarding** — phone/email OTP signup via Supabase Auth, creates the
-  matching `public.users` row.
+- **Onboarding** — email/password signup via Supabase Auth (`signUp` +
+  `signInWithPassword`), with a 6-digit email verification code
+  (`verifyOtp`) before the account is usable, creating the matching
+  `public.users` row.
 - **Home Feed** — your own habits plus a friends feed (live Supabase
   queries).
 - **Create Habit / Routines** — create habits, group them into routines,
@@ -76,8 +78,9 @@ native dependency or widget change), since that changes the app's native
    column-privacy grant, and the private-bucket storage policies.
 3. In Storage, create a **private** bucket named `habit-photos` ("Public
    bucket" OFF).
-4. In Authentication → Providers, enable Email OTP (and an SMS provider for
-   phone OTP, if you want that path).
+4. In Authentication → Providers, enable Email/Password sign-in and
+   customize the "Confirm signup" email template — the app expects it to
+   contain a 6-digit `{{ .Token }}` code rather than a magic link.
 5. Copy `.env.example` to `.env` and fill in your project's URL + anon key.
 
 ## Project layout
