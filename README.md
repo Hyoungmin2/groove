@@ -1,162 +1,101 @@
-# Groove — v1 scaffold
+# Groove — habit tracking with photo proof and friends
 
-React Native (Expo, TypeScript) app implementing the core loop from
-`Groove_mvp_spec.docx`: sign up → create a habit → snap a photo to log it →
-friends see it on the feed (and, from Week 5, on a home-screen widget) →
-past snaps archive per habit.
+A React Native (Expo, TypeScript) app for habit tracking that's social and
+accountability-based instead of a private checklist: sign up → create a
+habit → "snap" a photo to log it (camera-verified, not just a checkbox) →
+friends see it on the feed and on an iOS home-screen widget → past snaps
+archive per habit. Habits can also be grouped into routines (e.g. a
+"Morning routine") with their own order and schedule.
 
-Built without CatDoes — this is a real Expo project you run and extend
-directly.
+## What's wired up
 
-## What's actually wired up right now
-
-- **Onboarding** — real phone/email OTP signup via Supabase Auth, creates the
+- **Onboarding** — phone/email OTP signup via Supabase Auth, creates the
   matching `public.users` row.
-- **Home Feed** — lists your own habits + a friends feed (both live Supabase
+- **Home Feed** — your own habits plus a friends feed (live Supabase
   queries).
-- **Create Habit** — inserts a row into `habits`.
+- **Create Habit / Routines** — create habits, group them into routines,
+  reorder habits within a routine, set schedule/time-of-day.
 - **Camera / Snap** — takes a photo, uploads it to Supabase Storage, inserts
-  a `habit_logs` row, retake-vs-post confirm screen included.
-- **Habit Detail / Archive** — grid of a habit's past snaps (see the naming
-  note below).
+  a `habit_logs` row, with a retake-vs-post confirm step.
+- **Habit Detail / Archive** — a habit's streak + past-snap history.
 - **Profile** — basic info + sign out.
-- **Friends List** — search by username, follow (one-way, no approval —
-  see the assumption note in `supabase/schema.sql`).
+- **Friends List** — search by username, follow (one-way, no approval).
+- **iOS home-screen widget** — a native WidgetKit extension (via
+  `expo-widgets`) that shows habit/streak state directly on the home
+  screen, sharing data with the app through an App Group.
 
-Everything else (visual design, streak calendar heat-map, push
-notifications, the widget itself) is intentionally left for Weeks 2–6 per
-the sprint doc — the goal here was a working skeleton, not final UI.
+## Security / data access
 
-## ⚠️ Screen-naming note (needs your decision)
+Groove treats habit logs and photos as data only the logger and their
+accepted followers should see, not public content:
 
-`The 60-Day Sprint.docx` calls the 7th screen "Habit Detail"; the spec doc
-calls it "Archiving." I built one combined `HabitDetailScreen.tsx` (streak +
-photo history) on the assumption these are the same screen. If you actually
-want two separate screens, tell me and I'll split it — it also affects what
-the Week 5 widget shows.
+- **Row-level security everywhere.** `habits` and `habit_logs` are gated by
+  Postgres RLS policies keyed off the follow graph in `supabase/schema.sql`
+  and the migrations in `supabase/migrations/` — a query from any other
+  user simply returns no rows, there's no app-layer filtering to get wrong.
+- **Column-level restriction on `users`.** The table is locked down with
+  `revoke`/`grant select (...)` so other signed-in users can read a
+  username but never a phone number or email straight out of Postgres.
+- **Private storage, signed URLs only.** The `habit-photos` bucket is
+  private (not a public bucket); the app never stores or serves a public
+  URL. Every photo is fetched through a short-lived signed URL generated
+  server-side (`src/lib/photos.ts`), scoped per-request to users the RLS
+  policies already allow to see that log.
 
-## One-time setup
+## Custom dev client + EAS build pipeline
 
-1. **Create a Supabase project** at supabase.com.
-2. In the SQL editor, run `supabase/schema.sql` (creates the 4 tables +
-   row-level security policies, the users column-privacy grant, and the
-   storage.objects policies for a private habit-photos bucket).
-3. In Storage, create a **private** bucket named `habit-photos` (leave
-   "Public bucket" OFF — access is controlled by the storage.objects
-   policies in schema.sql instead, so only the owner and their accepted
-   followers can view a photo).
-4. In Authentication → Providers, enable **Email OTP**. For phone OTP you'll
-   also need to configure an SMS provider (Twilio etc.) — skip this if
-   you're testing with email only for now.
-5. Copy `.env.example` to `.env` and fill in your project's URL + anon key
-   (Project Settings → API).
+The widget's native code means Expo Go can't run this app — it needs a
+custom development client. The project has separate EAS build profiles for
+each stage of the pipeline (see `eas.json`):
 
-## ⚠️ If you already have a Supabase project running (migration)
-
-Two security gaps got fixed after the initial setup — if your project
-already existed before this update, run these once:
-
-1. **Make the bucket private** (it was created as public earlier):
-   ```sql
-   update storage.buckets set public = false where id = 'habit-photos';
-   ```
-2. **Remove old, more-permissive storage.objects policies** on this bucket
-   first, or they'll silently override the new restrictive ones (Postgres
-   RLS OR's multiple permissive policies together). List what exists:
-   ```sql
-   select policyname, cmd, qual from pg_policies
-   where schemaname = 'storage' and tablename = 'objects';
-   ```
-   Drop anything scoped to `habit-photos` from before (e.g.
-   `drop policy "<old policy name>" on storage.objects;`), then run the two
-   new `create policy` statements from the "Storage security" section of
-   `supabase/schema.sql`.
-3. **Restrict the users table to safe columns** — run the "users column
-   privacy" block from `supabase/schema.sql` (the `revoke`/`grant select (...)`
-   statements). Without it, any signed-in user could read every other user's
-   phone number and email straight out of the `users` table.
-4. **Re-point existing habit_logs.photo_url values.** Rows created before
-   this change stored a full public URL; new rows store just the storage
-   path. Since there's only test data so far, easiest is to delete existing
-   `habit_logs` rows and re-post a couple of test snaps rather than migrating
-   the old URLs.
-
-## Running it
+- `development` — iOS Simulator build, no Apple Developer account needed;
+  fastest inner loop while iterating.
+- `development-device` — real iPhone, ad-hoc signed; needs the Apple
+  Developer Program for provisioning.
+- `preview` — internal-distribution build for testers (e.g. the designer)
+  to install and get OTA JS updates via `eas update --branch preview`.
+- `production` — store-distribution build.
 
 ```bash
 npm install
-npx expo start
+eas build --profile development --platform ios   # or development-device / preview
+npx expo start --dev-client
 ```
 
-- Press `i` for iOS Simulator (**requires a Mac with Xcode**), `a` for
-  Android emulator, or scan the QR code with the **Expo Go** app on your own
-  phone — Expo Go is the fastest way to test on a real device without any
-  native build step, and works for everything in this scaffold except the
-  Week 5 home-screen widget (that needs a custom dev build once we add the
-  native widget extension, since Expo Go can't load unpublished native code).
+Day-to-day JS/TS changes hot-reload through the dev client exactly like
+Expo Go; a full rebuild is only needed when native code changes (e.g. a new
+native dependency or widget change), since that changes the app's native
+"fingerprint" and what OTA updates it can load.
 
-## Custom dev build (only needed once you add native code, e.g. the widget)
+## One-time Supabase setup
 
-Right now the scaffold has zero custom native modules, so **Expo Go still
-works fine** — skip this section until Week 2's widget spike. When you do
-add the widget extension (or any other native module Expo Go doesn't
-support), here's how to get a build you can actually install and test:
-
-1. **Install EAS CLI and log in** (one-time, needs a free Expo account):
-   ```bash
-   npm install --global eas-cli
-   eas login
-   ```
-2. **Configure the project** (already has `eas.json` in this scaffold, but
-   this links it to your Expo account/project):
-   ```bash
-   eas build:configure
-   ```
-3. **Build.** Cloud build (`eas build`) needs no Mac/Xcode at all — it
-   compiles on Expo's servers even for iOS:
-   ```bash
-   eas build --profile development --platform ios      # simulator build, no Apple account needed
-   eas build --profile development-device --platform ios  # real iPhone — needs a $99/yr Apple Developer account
-   eas build --profile development --platform android  # free, works for both emulator and real devices
-   ```
-4. Once it finishes (a link + QR code appear in the terminal/dashboard),
-   install it on the simulator/device, then run `npx expo start --dev-client`
-   instead of plain `npx expo start` — the dev build replaces Expo Go as the
-   app you're testing in, but you keep the same fast reload workflow.
-
-You only need to repeat the build step when you add/change native code
-(like the widget extension); everyday JS/TS changes still hot-reload
-without rebuilding.
-
-**Alternative — local build:** `npx expo run:ios` / `npx expo run:android`
-builds on your own machine instead of Expo's servers. For iOS this still
-requires a Mac with Xcode (same constraint as before), but it's the only
-way to test on a real iPhone without a paid Apple Developer account.
+1. Create a Supabase project at supabase.com.
+2. Run `supabase/schema.sql`, then the migrations in `supabase/migrations/`
+   in order — these create the tables, RLS policies, the `users`
+   column-privacy grant, and the private-bucket storage policies.
+3. In Storage, create a **private** bucket named `habit-photos` ("Public
+   bucket" OFF).
+4. In Authentication → Providers, enable Email OTP (and an SMS provider for
+   phone OTP, if you want that path).
+5. Copy `.env.example` to `.env` and fill in your project's URL + anon key.
 
 ## Project layout
 
 ```
-App.tsx                     -- entry point, mounts RootNavigator
-app.config.ts                -- Expo config (reads .env into `extra`)
+App.tsx                      -- entry point, mounts RootNavigator
+app.config.ts                 -- Expo config (reads .env into `extra`), widget plugin config
 src/
-  lib/supabase.ts            -- Supabase client
-  types/index.ts              -- TS types mirroring supabase/schema.sql
-  navigation/RootNavigator.tsx -- auth-gated stack + bottom tabs
-  screens/                    -- the 7 screens
-supabase/schema.sql          -- run this in your Supabase project
+  lib/supabase.ts             -- Supabase client
+  lib/photos.ts                -- signed-URL photo fetch helper
+  types/index.ts                -- TS types mirroring supabase/schema.sql
+  navigation/RootNavigator.tsx  -- auth-gated stack + bottom tabs
+  screens/                      -- Onboarding, HomeFeed, Camera, CreateHabit,
+                                   RoutineDetail, HabitDetail, FriendsList, Profile
+supabase/schema.sql            -- base schema + RLS policies
+supabase/migrations/           -- incremental auth/profile/grants migrations
 ```
 
-## Known gaps / next steps (matches the sprint doc's risk list)
+## Screenshots
 
-- **Week 3 risk (camera/upload):** the upload path works but hasn't been
-  tested against real device camera output sizes/orientations yet — budget
-  time for that before calling Week 3 done.
-- **Week 5 risk (native widget):** nothing widget-related is built yet.
-  `app.config.ts` has a comment marking where the widget config plugin goes.
-  Recommend spiking this in Week 2, not Week 5, given the sprint doc already
-  flags it as a real risk to the AI-builder/Expo approach — better to know
-  early if we need a custom dev build or a bare-workflow eject.
-- **Push notifications** (Week 6) aren't implemented — needed for both the
-  friends feed and for near-real-time widget refresh.
-- **Follow model:** currently one-way, no-approval. Confirm this matches
-  what you actually want before Week 4's Friends List polish.
+<!-- TODO: add 3–4 screenshots here (home feed, camera/snap flow, routine
+     detail, home-screen widget) before sharing this repo externally. -->
