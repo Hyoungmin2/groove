@@ -9,6 +9,7 @@ export type User = {
   email: string | null;
   avatar_url: string | null;
   bio?: string | null; // migrations/003_profile_bio.sql
+  cover_url?: string | null; // migrations/005_cover_photo.sql; storage path, like photo_url
   created_at: string;
 };
 
@@ -64,12 +65,15 @@ export type RootStackParamList = {
   Onboarding: undefined;
   Main: { screen?: keyof MainTabParamList } | undefined;
   CreateHabit: { routineId?: string } | undefined;
-  Camera: { habitId?: string } | undefined;
+  Camera: { habitId?: string; routineId?: string } | undefined;
   HabitDetail: { habitId: string };
   EditProfile: undefined;
   FriendsList: undefined;
   RoutineDetail: { routineId: string };
-  EditRoutine: { routineId?: string } | undefined;
+  EditRoutine: { routineId?: string; fromCamera?: boolean } | undefined;
+  AllSnaps: undefined;
+  EditCover: undefined;
+  Settings: undefined;
 };
 
 export type MainTabParamList = {

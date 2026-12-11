@@ -22,6 +22,11 @@ import type { Habit, Routine } from "../types";
 
 export default function EditRoutineScreen({ route, navigation }: any) {
   const routineId: string | undefined = route.params?.routineId;
+  // Set when opened from the camera's "Choose a routine" -> "Add new" (as
+  // opposed to a routine created/edited from the routines list elsewhere):
+  // on save, go straight back to the camera with the new routine selected,
+  // instead of to its detail page, since the whole point was to log a snap.
+  const fromCamera: boolean = !!route.params?.fromCamera;
   const insets = useSafeAreaInsets();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -36,6 +41,9 @@ export default function EditRoutineScreen({ route, navigation }: any) {
   // Re-runs on focus so a habit made via "＋ New habit" shows up on return;
   // the routine's own fields are only filled in once.
   const formLoaded = useRef(false);
+  // Habit ids we've already seen, so we can tell a brand-new habit (just
+  // created via "+ New habit") apart from ones that were already here.
+  const knownHabitIds = useRef<Set<string>>(new Set());
   useFocusEffect(
     useCallback(() => {
     (async () => {
@@ -50,12 +58,26 @@ export default function EditRoutineScreen({ route, navigation }: any) {
       setHabits(h ?? []);
       setRoutineNames(Object.fromEntries((rs ?? []).map((r: any) => [r.id, r.name])));
       if (formLoaded.current) {
-        // keep the user's picks; add any habit just created into this routine
-        const fresh = (h ?? []).filter((x) => routineId && x.routine_id === routineId).map((x) => x.id);
+        // keep the user's picks; add any habit just created into this routine.
+        // A habit created for THIS routine already carries its routine_id
+        // (when routineId exists), but a brand-new, not-yet-saved routine has
+        // no id yet to stamp onto it — so also catch any habit we've never
+        // seen before and that isn't already claimed by another routine, and
+        // tag it here immediately so it's selectable (and selected) without
+        // waiting for a save/reload round trip.
+        const fresh = (h ?? [])
+          .filter(
+            (x) =>
+              (routineId && x.routine_id === routineId) ||
+              (!knownHabitIds.current.has(x.id) && !x.routine_id)
+          )
+          .map((x) => x.id);
         setSelected((cur) => [...cur, ...fresh.filter((id) => !cur.includes(id))]);
+        knownHabitIds.current = new Set((h ?? []).map((x) => x.id));
         return;
       }
       formLoaded.current = true;
+      knownHabitIds.current = new Set((h ?? []).map((x) => x.id));
       if (routineId) {
         const { data: r } = await supabase.from("routines").select("*").eq("id", routineId).single<Routine>();
         if (r) {
@@ -130,6 +152,7 @@ export default function EditRoutineScreen({ route, navigation }: any) {
       if (failed?.error) throw failed.error;
 
       if (routineId) navigation.goBack();
+      else if (fromCamera) navigation.navigate("Camera", { routineId: id });
       else navigation.replace("RoutineDetail", { routineId: id });
     } catch (e: any) {
       setError(e?.message ?? "Couldn't save the routine.");

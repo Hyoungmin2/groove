@@ -51,11 +51,12 @@ const CameraLib: typeof import("expo-camera") | null = (() => {
 })();
 const useCamPermissions = CameraLib?.useCameraPermissions ?? ImagePicker.useCameraPermissions;
 
-// expo-camera `zoom` is 0..1 of the device's max zoom, not a multiplier, so
-// "2x" is an approximation that looks right on current iPhones.
+// expo-camera's `zoom` prop only zooms IN (0..1 of the device's max zoom) —
+// it can't zoom OUT past the default field of view. A true "0.5x" needs the
+// physical ultra-wide lens, selected via `selectedLens` (see below).
 const ZOOM_STEPS = [
-  { label: "1x", zoom: 0 },
-  { label: "2x", zoom: 0.06 },
+  { label: "1x" },
+  { label: "0.5" },
 ];
 
 export default function CameraScreen({ route, navigation }: any) {
@@ -69,6 +70,12 @@ export default function CameraScreen({ route, navigation }: any) {
   const [facing, setFacing] = useState<CameraType>("back");
   const [flashOn, setFlashOn] = useState(false);
   const [zoomIdx, setZoomIdx] = useState(0);
+  // Populated by onAvailableLensesChanged once the live camera mounts; used
+  // to find the physical ultra-wide lens for the "0.5" zoom step.
+  const [lenses, setLenses] = useState<{ deviceType: string; localizedName: string }[]>([]);
+  const ultraWideLens = lenses.find(
+    (l) => /ultra/i.test(l.localizedName) || /ultra/i.test(l.deviceType)
+  );
   const [cameraReady, setCameraReady] = useState(false);
   const [capturing, setCapturing] = useState(false);
 
@@ -111,6 +118,15 @@ export default function CameraScreen({ route, navigation }: any) {
     const h = habits.find((x) => x.id === id);
     if (h) setRoutineId(h.routine_id ?? null);
   }, [route.params?.habitId, habits]);
+
+  // Coming back from "Choose a routine" -> "Add new" -> New routine (and,
+  // inside that, maybe "+ New habit" too): select the routine we just made
+  // so its freshly-added habit(s) are right there in "Choose a habit".
+  useEffect(() => {
+    const id = route.params?.routineId;
+    if (!id) return;
+    setRoutineId(id);
+  }, [route.params?.routineId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -189,7 +205,7 @@ export default function CameraScreen({ route, navigation }: any) {
   function finishEditing() {
     const text = draft.replace(/\s+$/g, "").trim();
     setCaption(text);
-    if (!caption && text) setCaptionPos({ x: 0.5, y: 0.5 }); // new text starts centered, like stories
+    if (!caption && text) setCaptionPos(DEFAULT_CAPTION_POS); // new text starts bottom-center, like stories
     setEditingText(false);
   }
 
@@ -278,8 +294,15 @@ export default function CameraScreen({ route, navigation }: any) {
         ref={cameraRef}
         style={StyleSheet.absoluteFill}
         facing={facing}
+        // `flash` only fires the strobe at the moment of capture — it does
+        // nothing while framing, which reads as "the flash doesn't work".
+        // `enableTorch` turns on a continuous light so toggling it is
+        // immediately visible, and the capture itself is already well-lit.
         flash={flashOn ? "on" : "off"}
-        zoom={ZOOM_STEPS[zoomIdx].zoom}
+        enableTorch={flashOn}
+        zoom={0}
+        selectedLens={zoomIdx === 1 ? ultraWideLens?.deviceType : undefined}
+        onAvailableLensesChanged={(e) => setLenses(e.lenses)}
         mirror={facing === "front"}
         onCameraReady={() => setCameraReady(true)}
         onMountError={() => setSystemCamera(true)}
@@ -391,10 +414,8 @@ export default function CameraScreen({ route, navigation }: any) {
           onPress={() => {
             setError(null);
             if (photoUri) resetShot();
-            else {
-              setRoutineId(null);
-              setHabitId(null);
-            }
+            setRoutineId(null);
+            setHabitId(null);
           }}
           accessibilityLabel={photoUri ? "Discard photo" : "Clear selection"}
         >
@@ -454,7 +475,7 @@ export default function CameraScreen({ route, navigation }: any) {
         }}
         onAddNew={() => {
           setSheet(null);
-          navigation.navigate("EditRoutine");
+          navigation.navigate("EditRoutine", { fromCamera: true });
         }}
         onClose={() => setSheet(null)}
       />
@@ -465,9 +486,12 @@ export default function CameraScreen({ route, navigation }: any) {
         selectedId={habitId}
         emptyText={routine ? `No habits in ${routine.name} yet.` : "No habits yet."}
         onSelect={(id) => {
-          setHabitId(id);
-          const h = habits.find((x) => x.id === id);
-          if (h?.routine_id && !routineId) setRoutineId(h.routine_id);
+          const next = id === habitId ? null : id;
+          setHabitId(next);
+          if (next) {
+            const h = habits.find((x) => x.id === next);
+            if (h?.routine_id && !routineId) setRoutineId(h.routine_id);
+          }
           setError(null);
           setSheet(null);
         }}

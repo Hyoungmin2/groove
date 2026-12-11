@@ -4,8 +4,8 @@ import {
   Alert,
   Image,
   Pressable,
-  ScrollView,
   Share,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -26,8 +26,13 @@ import type { Habit, Routine } from "../types";
 // habit today), private habits as a dark row with a lock, and an
 // "Add new habit" button.
 //
-// Reordering: Figma shows a drag handle. With no gesture library in the
-// project, the handle opens a menu with Move up / Move down instead.
+// NOTE: drag-to-reorder (Spotify-style long-press + drag) is temporarily
+// removed -- it needs react-native-gesture-handler / reanimated / worklets,
+// which changes the app's native fingerprint and breaks EAS Update preview
+// builds for anyone whose installed app predates those libraries (e.g. the
+// designer's phone). Until we can ship them a fresh native build, reordering
+// goes through the tap menu: tap the "menu" icon (or long-press the row) for
+// Move up / Move down.
 
 type FriendMap = Record<string, string[]>; // lowercased habit name -> usernames
 
@@ -159,6 +164,27 @@ export default function RoutineDetailScreen({ route, navigation }: any) {
         style: "destructive" as const,
         onPress: () => update(h, { routine_id: null }),
       },
+      {
+        text: "Delete habit",
+        style: "destructive" as const,
+        onPress: () =>
+          Alert.alert(
+            `Delete ${h.emoji ?? ""} ${h.name}`.trim() + "?",
+            "This deletes the habit and all its snaps. This can't be undone.",
+            [
+              { text: "Cancel", style: "cancel" },
+              {
+                text: "Delete",
+                style: "destructive",
+                onPress: async () => {
+                  const { error } = await supabase.from("habits").delete().eq("id", h.id);
+                  if (error) Alert.alert("Couldn't delete", error.message);
+                  else load();
+                },
+              },
+            ]
+          ),
+      },
       { text: "Cancel", style: "cancel" as const },
     ]);
   }
@@ -271,66 +297,69 @@ export default function RoutineDetailScreen({ route, navigation }: any) {
 
           {/* habits */}
           <View style={{ gap: 8 }}>
-            {habits.map((h, i) => {
-              const dark = !!h.is_private;
-              const who = friends[h.name.trim().toLowerCase()] ?? [];
-              const textColor = dark ? C.textOnNeutral : C.text;
-              return (
-                <Pressable
-                  key={h.id}
-                  onPress={() => navigation.navigate("HabitDetail", { habitId: h.id })}
-                  onLongPress={() => habitMenu(h, i)}
-                  style={[styles.habitRow, dark && styles.habitRowPrivate]}
-                >
-                  <View style={styles.habitLeft}>
-                    <Pressable
-                      onPress={() => habitMenu(h, i)}
-                      hitSlop={10}
-                      disabled={!isOwner}
-                      accessibilityLabel={`Options for ${h.name}`}
-                    >
-                      <Feather name="menu" size={16} color={dark ? C.textOnNeutral : C.textSecondary} />
-                    </Pressable>
-                    <View style={styles.habitTag}>
-                      <Text style={[styles.habitText, { color: textColor }]}>{h.emoji ?? "🔥"}</Text>
-                      <Text style={[styles.habitText, { color: textColor }]} numberOfLines={1}>
-                        {h.name}
-                      </Text>
+            {habits.length === 0 ? (
+              <Text style={styles.empty}>No habits in this routine yet.</Text>
+            ) : (
+              habits.map((h, i) => {
+                const dark = !!h.is_private;
+                const who = friends[h.name.trim().toLowerCase()] ?? [];
+                const textColor = dark ? C.textOnNeutral : C.text;
+                return (
+                  <Pressable
+                    key={h.id}
+                    onPress={() => navigation.navigate("HabitDetail", { habitId: h.id })}
+                    onLongPress={() => habitMenu(h, i)}
+                    style={[styles.habitRow, dark && styles.habitRowPrivate]}
+                  >
+                    <View style={styles.habitLeft}>
+                      <Pressable
+                        onPress={() => habitMenu(h, i)}
+                        hitSlop={10}
+                        disabled={!isOwner}
+                        accessibilityLabel={`Options for ${h.name}`}
+                      >
+                        <Feather name="menu" size={16} color={dark ? C.textOnNeutral : C.textSecondary} />
+                      </Pressable>
+                      <View style={styles.habitTag}>
+                        <Text style={[styles.habitText, { color: textColor }]}>{h.emoji ?? "🔥"}</Text>
+                        <Text style={[styles.habitText, { color: textColor }]} numberOfLines={1}>
+                          {h.name}
+                        </Text>
+                      </View>
                     </View>
-                  </View>
-                  <View style={styles.habitRight}>
-                    {dark ? (
-                      <View style={styles.lockAvatar}>
-                        <Feather name="lock" size={12} color={C.text} />
-                      </View>
-                    ) : who.length ? (
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                        <View style={{ flexDirection: "row" }}>
-                          {who.slice(0, 3).map((u, k) => (
-                            <View key={u} style={[styles.avatar, k < Math.min(3, who.length) - 1 && { marginRight: -6 }]}>
-                              <Text style={styles.avatarText}>{u[0]?.toUpperCase()}</Text>
-                            </View>
-                          ))}
+                    <View style={styles.habitRight}>
+                      {dark ? (
+                        <View style={styles.lockAvatar}>
+                          <Feather name="lock" size={12} color={C.text} />
                         </View>
-                        {who.length > 3 && <Text style={styles.more}>+{who.length - 3}</Text>}
-                      </View>
-                    ) : null}
-                    {h.time_of_day ? (
-                      <Text style={[styles.time, { color: textColor }]}>{formatTime(h.time_of_day)}</Text>
-                    ) : null}
-                  </View>
-                </Pressable>
-              );
-            })}
-            {habits.length === 0 && <Text style={styles.empty}>No habits in this routine yet.</Text>}
-          </View>
+                      ) : who.length ? (
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                          <View style={{ flexDirection: "row" }}>
+                            {who.slice(0, 3).map((u, k) => (
+                              <View key={u} style={[styles.avatar, k < Math.min(3, who.length) - 1 && { marginRight: -6 }]}>
+                                <Text style={styles.avatarText}>{u[0]?.toUpperCase()}</Text>
+                              </View>
+                            ))}
+                          </View>
+                          {who.length > 3 && <Text style={styles.more}>+{who.length - 3}</Text>}
+                        </View>
+                      ) : null}
+                      {h.time_of_day ? (
+                        <Text style={[styles.time, { color: textColor }]}>{formatTime(h.time_of_day)}</Text>
+                      ) : null}
+                    </View>
+                  </Pressable>
+                );
+              })
+            )}
 
-          {isOwner && (
-            <Pressable style={styles.addBtn} onPress={() => setAdding(true)}>
-              <Feather name="plus" size={16} color={C.textOnBrand} />
-              <Text style={styles.addText}>Add new habit</Text>
-            </Pressable>
-          )}
+            {isOwner && (
+              <Pressable style={styles.addBtn} onPress={() => setAdding(true)}>
+                <Feather name="plus" size={16} color={C.textOnBrand} />
+                <Text style={styles.addText}>Add new habit</Text>
+              </Pressable>
+            )}
+          </View>
         </View>
       </ScrollView>
 

@@ -18,6 +18,9 @@ import FriendsListScreen from "../screens/FriendsListScreen";
 import EditProfileScreen from "../screens/EditProfileScreen";
 import RoutineDetailScreen from "../screens/RoutineDetailScreen";
 import EditRoutineScreen from "../screens/EditRoutineScreen";
+import AllSnapsScreen from "../screens/AllSnapsScreen";
+import EditCoverScreen from "../screens/EditCoverScreen";
+import SettingsScreen from "../screens/SettingsScreen";
 import BottomNav, { type NavKey } from "../components/BottomNav";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -145,7 +148,7 @@ export default function RootNavigator() {
             <Stack.Screen
               name="Main"
               component={MainTabs}
-              options={{ headerShown: false, animation: "slide_from_bottom" }}
+              options={{ headerShown: false, animation: "none" }}
             />
             <Stack.Screen name="CreateHabit" component={CreateHabitScreen} options={{ title: "New habit" }} />
             <Stack.Screen name="FriendsList" component={FriendsListScreen} options={{ title: "Friends" }} />
@@ -163,6 +166,17 @@ export default function RootNavigator() {
             <Stack.Screen
               name="EditProfile"
               component={EditProfileScreen}
+              options={{ headerShown: false, presentation: "modal" }}
+            />
+            <Stack.Screen name="AllSnaps" component={AllSnapsScreen} options={{ title: "All snaps" }} />
+            <Stack.Screen
+              name="EditCover"
+              component={EditCoverScreen}
+              options={{ headerShown: false, presentation: "modal" }}
+            />
+            <Stack.Screen
+              name="Settings"
+              component={SettingsScreen}
               options={{ headerShown: false, presentation: "modal" }}
             />
           </>

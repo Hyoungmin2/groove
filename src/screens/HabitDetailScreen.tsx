@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { FlatList, Image, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Alert, FlatList, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Feather } from "@expo/vector-icons";
 import { PlacedCaption } from "../components/StoryCaption";
 import { supabase } from "../lib/supabase";
 import { getSignedPhotoUrls } from "../lib/photos";
@@ -12,7 +13,7 @@ import type { Habit, HabitLog } from "../types";
 
 type HabitLogWithUrl = HabitLog & { signedUrl?: string };
 
-export default function HabitDetailScreen({ route }: any) {
+export default function HabitDetailScreen({ route, navigation }: any) {
   const { habitId } = route.params as { habitId: string };
   const { width } = useWindowDimensions();
   const thumbW = (width - 8) * 0.33;
@@ -36,6 +37,25 @@ export default function HabitDetailScreen({ route }: any) {
     })();
   }, [habitId]);
 
+  function confirmDelete() {
+    Alert.alert(
+      `Delete ${habit?.emoji ?? ""} ${habit?.name ?? "this habit"}?`.trim(),
+      `This deletes the habit and all ${logs.length} of its snaps. This can't be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            const { error } = await supabase.from("habits").delete().eq("id", habitId);
+            if (error) Alert.alert("Couldn't delete", error.message);
+            else navigation.goBack();
+          },
+        },
+      ]
+    );
+  }
+
   return (
     <FlatList
       style={styles.container}
@@ -43,12 +63,17 @@ export default function HabitDetailScreen({ route }: any) {
       keyExtractor={(l) => l.id}
       numColumns={3}
       ListHeaderComponent={
-        <View style={styles.header}>
-          <Text style={styles.title}>
-            {habit?.emoji} {habit?.name}
-          </Text>
-          <Text style={styles.streak}>{logs.length}-day archive</Text>
-          {/* TODO (Week 4): replace with the real calendar heat-map + grace-period rule */}
+        <View style={[styles.header, { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }]}>
+          <View>
+            <Text style={styles.title}>
+              {habit?.emoji} {habit?.name}
+            </Text>
+            <Text style={styles.streak}>{logs.length}-day archive</Text>
+            {/* TODO (Week 4): replace with the real calendar heat-map + grace-period rule */}
+          </View>
+          <Pressable onPress={confirmDelete} hitSlop={10} accessibilityLabel="Delete habit">
+            <Feather name="trash-2" size={20} color="#C0392B" />
+          </Pressable>
         </View>
       }
       renderItem={({ item }) =>

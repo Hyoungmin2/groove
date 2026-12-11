@@ -38,9 +38,10 @@ export default function ChooserSheet({
 }) {
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" />
-      <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 40 }]}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.modalRoot}>
+        <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" />
+        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 40 }]}>
         <View style={styles.handle} />
         <View style={{ gap: 16, alignSelf: "stretch" }}>
           <Text style={styles.title}>{title}</Text>
@@ -73,7 +74,8 @@ export default function ChooserSheet({
               <Text style={styles.addText}>Add new</Text>
             </Pressable>
             {footer}
-          </ScrollView>
+            </ScrollView>
+          </View>
         </View>
       </View>
     </Modal>
@@ -81,7 +83,8 @@ export default function ChooserSheet({
 }
 
 const styles = StyleSheet.create({
-  scrim: { flex: 1, backgroundColor: "rgba(28,27,25,0.25)" },
+  modalRoot: { flex: 1, justifyContent: "flex-end" },
+  scrim: { ...{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }, backgroundColor: "rgba(28,27,25,0.25)" },
   sheet: {
     backgroundColor: C.bg,
     borderTopLeftRadius: 32,

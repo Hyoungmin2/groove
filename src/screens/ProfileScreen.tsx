@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import {
   Alert,
   Image,
+  Modal,
   Pressable,
   ScrollView,
   Share,
@@ -67,6 +68,8 @@ export default function ProfileScreen({ navigation }: any) {
   const [followers, setFollowers] = useState(0);
   const [following, setFollowing] = useState(0);
   const [tab, setTab] = useState<"Snaps" | "Routines" | "Stats">("Snaps");
+  const [coverUrl, setCoverUrl] = useState<string | undefined>();
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const load = useCallback(async () => {
     const { data: userData } = await supabase.auth.getUser();
@@ -78,7 +81,7 @@ export default function ProfileScreen({ navigation }: any) {
     const [{ data: u }, { data: h }, { data: l }, fr, fg, { data: r }] = await Promise.all([
       supabase
         .from("users")
-        .select("id, username, first_name, last_name, avatar_url, bio, created_at")
+        .select("id, username, first_name, last_name, avatar_url, bio, cover_url, created_at")
         .eq("id", uid)
         .single(),
       supabase.from("habits").select("*").eq("user_id", uid).order("created_at"),
@@ -108,7 +111,8 @@ export default function ProfileScreen({ navigation }: any) {
     setFollowers(fr.count ?? 0);
     setFollowing(fg.count ?? 0);
 
-    // Only sign the photos actually on screen: backdrop + top 3 per group.
+    // Only sign the photos actually on screen: backdrop + top 3 per group
+    // (+ the cover photo, if one's set — it stands in for the backdrop).
     const rows = (l ?? []) as Log[];
     const need = new Set<string>();
     rows.slice(0, 3).forEach((r) => need.add(r.photo_url));
@@ -117,8 +121,10 @@ export default function ProfileScreen({ navigation }: any) {
       seen[r.habit_id] = (seen[r.habit_id] ?? 0) + 1;
       if (seen[r.habit_id] <= 3) need.add(r.photo_url);
     }
+    if (u?.cover_url) need.add(u.cover_url);
     const urls = await getSignedPhotoUrls([...need]);
     setLogs(rows.map((r) => ({ ...r, url: urls[r.photo_url] })));
+    setCoverUrl(u?.cover_url ? urls[u.cover_url] : undefined);
   }, []);
 
   useFocusEffect(
@@ -144,7 +150,7 @@ export default function ProfileScreen({ navigation }: any) {
 
   const name =
     [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") || profile?.username || "…";
-  const backdrop = logs[0]?.url;
+  const backdrop = coverUrl ?? logs[0]?.url;
   const avatarUri = profile?.avatar_url?.startsWith("http") ? profile.avatar_url : undefined;
 
   // Figma frame is 402 wide: 16px side padding, two 178px groups.
@@ -152,7 +158,12 @@ export default function ProfileScreen({ navigation }: any) {
   const s = groupW / 178;
 
   function onMore() {
-    Alert.alert(profile?.username ?? "Profile", undefined, [
+    setMoreOpen(true);
+  }
+
+  function confirmSignOut() {
+    setMoreOpen(false);
+    Alert.alert("Sign out?", undefined, [
       { text: "Sign out", style: "destructive", onPress: () => supabase.auth.signOut() },
       { text: "Cancel", style: "cancel" },
     ]);
@@ -250,8 +261,11 @@ export default function ProfileScreen({ navigation }: any) {
               <Pressable
                 key={g.key}
                 style={{ width: groupW, gap: 8 }}
-                disabled={!g.habitId}
-                onPress={() => g.habitId && navigation.navigate("HabitDetail", { habitId: g.habitId })}
+                onPress={() =>
+                  g.habitId
+                    ? navigation.navigate("HabitDetail", { habitId: g.habitId })
+                    : navigation.navigate("AllSnaps")
+                }
               >
                 {g.key === "all" ? <FanStack logs={g.logs} s={s} /> : <HabitStack logs={g.logs} s={s} />}
                 <View style={{ gap: 4 }}>
@@ -324,7 +338,60 @@ export default function ProfileScreen({ navigation }: any) {
 
         {tab === "Stats" && <Text style={styles.empty}>Stats are coming soon.</Text>}
       </View>
+
+      <Modal visible={moreOpen} transparent animationType="slide" onRequestClose={() => setMoreOpen(false)}>
+        <View style={styles.menuRoot}>
+          <Pressable style={styles.menuScrim} onPress={() => setMoreOpen(false)} accessibilityLabel="Close" />
+          <View style={[styles.menuSheet, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}>
+            <View style={styles.menuHandle} />
+            <MenuRow
+              icon="image"
+              label="Edit cover"
+              onPress={() => {
+                setMoreOpen(false);
+                navigation.navigate("EditCover");
+              }}
+            />
+            <MenuRow
+              icon="edit-2"
+              label="Edit profile"
+              onPress={() => {
+                setMoreOpen(false);
+                navigation.navigate("EditProfile");
+              }}
+            />
+            <MenuRow
+              icon="settings"
+              label="Settings"
+              onPress={() => {
+                setMoreOpen(false);
+                navigation.navigate("Settings");
+              }}
+            />
+            <MenuRow icon="log-out" label="Sign out" destructive onPress={confirmSignOut} />
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
+  );
+}
+
+function MenuRow({
+  icon,
+  label,
+  onPress,
+  destructive,
+}: {
+  icon: keyof typeof Feather.glyphMap;
+  label: string;
+  onPress: () => void;
+  destructive?: boolean;
+}) {
+  return (
+    <Pressable style={styles.menuRow} onPress={onPress}>
+      <Feather name={icon} size={18} color={destructive ? "#C0392B" : C.text} />
+      <Text style={[styles.menuRowText, destructive && { color: "#C0392B" }]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -530,4 +597,28 @@ const styles = StyleSheet.create({
   },
   newRoutineText: { fontFamily: F.body, fontSize: 16, lineHeight: 18, color: C.textOnBrand },
   empty: { fontFamily: F.body, color: C.textTertiary, textAlign: "center", marginTop: 24, width: "100%" },
+  menuRoot: { flex: 1, justifyContent: "flex-end" },
+  menuScrim: { ...{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }, backgroundColor: "rgba(28,27,25,0.25)" },
+  menuSheet: {
+    backgroundColor: C.bg,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderWidth: 1,
+    borderColor: C.border,
+    paddingTop: 12,
+    paddingHorizontal: 12,
+    alignItems: "center",
+    gap: 4,
+  },
+  menuHandle: { width: 64, height: 4, borderRadius: 2, backgroundColor: C.textTertiary, marginBottom: 8 },
+  menuRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    alignSelf: "stretch",
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+  },
+  menuRowText: { fontFamily: F.body, fontSize: 16, color: C.text },
 });
