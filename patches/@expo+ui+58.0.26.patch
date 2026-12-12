@@ -1,0 +1,57 @@
+diff --git a/node_modules/@expo/ui/ios/ImageView.swift b/node_modules/@expo/ui/ios/ImageView.swift
+index 170de73..b95dde3 100644
+--- a/node_modules/@expo/ui/ios/ImageView.swift
++++ b/node_modules/@expo/ui/ios/ImageView.swift
+@@ -35,19 +35,45 @@ public struct ImageView: ExpoSwiftUI.View {
+     return nil
+   }
+ 
++  // TEMP DIAGNOSTIC: surface exactly which step fails instead of silently
++  // rendering nothing, so a real device test tells us the actual error.
++  private var uiImageDebug: (image: UIImage?, message: String) {
++    guard let raw = props.uiImage else { return (nil, "no uiImage prop") }
++    guard let url = URL(string: raw) else { return (nil, "URL(string:) failed for: \(raw)") }
++    do {
++      let data = try Data(contentsOf: url)
++      if let img = UIImage(data: data) {
++        return (img, "ok, \(data.count) bytes")
++      } else {
++        return (nil, "UIImage(data:) failed, \(data.count) bytes read from \(url.path)")
++      }
++    } catch {
++      return (nil, "Data(contentsOf:) threw: \(error.localizedDescription) for path \(url.path)")
++    }
++  }
++
+   @ViewBuilder
+   public var body: some View {
+     if let symbolImage {
+       symbolImage
+         .applyImageModifiers(props.modifiers, appContext: props.appContext)
+         .applyOnTapGesture(useTapGesture: props.useTapGesture, eventDispatcher: props.onTap)
+-    } else if let url = props.uiImage,
+-              let url = URL(string: url),
+-              let data = try? Data(contentsOf: url),
+-              let uiImage = UIImage(data: data) {
+-      Image(uiImage: uiImage)
+-        .applyImageModifiers(props.modifiers, appContext: props.appContext)
+-        .applyOnTapGesture(useTapGesture: props.useTapGesture, eventDispatcher: props.onTap)
++    } else if props.uiImage != nil {
++      let result = uiImageDebug
++      if let uiImage = result.image {
++        Image(uiImage: uiImage)
++          .applyImageModifiers(props.modifiers, appContext: props.appContext)
++          .applyOnTapGesture(useTapGesture: props.useTapGesture, eventDispatcher: props.onTap)
++      } else {
++        ZStack {
++          Color.red
++          Text(result.message)
++            .font(.system(size: 9))
++            .foregroundColor(.white)
++            .padding(4)
++            .lineLimit(6)
++        }
++      }
+     }
+   }
+ }

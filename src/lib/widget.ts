@@ -24,18 +24,28 @@ type WidgetModule = {
 let cached: WidgetModule | null | undefined;
 
 function loadWidget(): WidgetModule | null {
-  if (cached !== undefined) return cached;
+  if (cached !== undefined) {
+    console.log("[widget] loadWidget: returning cached value, is null?", cached === null);
+    return cached;
+  }
   cached = null;
-  if (Platform.OS !== "ios") return cached;
-  if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return cached; // Expo Go
+  if (Platform.OS !== "ios") {
+    console.log("[widget] loadWidget: not iOS, Platform.OS =", Platform.OS);
+    return cached;
+  }
+  if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) {
+    console.log("[widget] loadWidget: running in Expo Go (StoreClient)");
+    return cached; // Expo Go
+  }
   try {
     // Lazy require: importing these in Expo Go throws (native module missing).
     // Requiring the widget file also registers its layout with the extension.
     const widget = require("../widgets/FriendSnapWidget").default;
     const { widgetsDirectory } = require("expo-widgets");
+    console.log("[widget] loadWidget: widget truthy?", !!widget, "widgetsDirectory:", widgetsDirectory);
     if (widget && widgetsDirectory) cached = { widget, widgetsDirectory };
   } catch (e) {
-    console.log("[widget] not available:", (e as Error).message);
+    console.log("[widget] not available:", (e as Error).message, (e as Error).stack);
   }
   return cached;
 }
@@ -75,6 +85,7 @@ async function doRefresh() {
       mod.widget.updateSnapshot({});
       return;
     }
+    console.log("[widget] latest id:", data.id, "lastLogId:", lastLogId);
     if (data.id === lastLogId) return; // already showing this one
 
     const row = data as any;
@@ -84,15 +95,42 @@ async function doRefresh() {
 
     // One file per log id so iOS never shows a stale cached image; clear old ones.
     const dir = mod.widgetsDirectory.endsWith("/") ? mod.widgetsDirectory : mod.widgetsDirectory + "/";
-    const dest = new File(dir + `snap-${row.id}.jpg`);
-    if (!dest.exists) {
+    const canonicalPath = dir + `snap-${row.id}.jpg`;
+    // Our own main-app process can't reliably read .exists/.size back through
+    // the /private/var/... form expo-widgets reports (comes back as 0 even
+    // right after a successful write). Reading/writing through the /var/...
+    // symlink form works fine here, so use it for our own bookkeeping.
+    // BUT the widget *extension* runs as a separate process with its own
+    // sandbox, and its native Image view reads the file with
+    // `Data(contentsOf:)` using whatever path string we hand it — that needs
+    // the canonical /private/var/... path to succeed (the /var/... form
+    // reads as empty there), so updateSnapshot() always gets canonicalPath,
+    // never dest.uri.
+    const safeDir = dir.replace("file:///private/var/", "file:///var/");
+    const dest = new File(safeDir + `snap-${row.id}.jpg`);
+    // Re-download if missing OR if a previous attempt left a zero-byte/corrupt
+    // file behind (e.g. an interrupted download never threw, so !dest.exists
+    // alone would wrongly treat it as already-downloaded forever).
+    if (!dest.exists || dest.size === 0) {
+      if (dest.exists) dest.delete();
       await File.downloadFileAsync(signed, dest);
     }
-    cleanupOld(dir, dest.uri);
+    console.log("[widget] final dest.uri:", dest.uri, "size:", dest.size, "exists:", dest.exists);
+    try {
+      const buf = await dest.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      const head = Array.from(bytes.slice(0, 4)).map((b) => b.toString(16).padStart(2, "0")).join(" ");
+      const tail = Array.from(bytes.slice(-2)).map((b) => b.toString(16).padStart(2, "0")).join(" ");
+      console.log("[widget] byte check - length:", bytes.length, "head:", head, "tail:", tail);
+    } catch (e) {
+      console.log("[widget] byte check failed:", (e as Error).message);
+    }
+    cleanupOld(dir, dest.name);
 
     const habit = row.habit ? `${row.habit.emoji ?? ""} ${row.habit.name}`.trim() : undefined;
+    console.log("[widget] calling updateSnapshot with imagePath:", canonicalPath);
     mod.widget.updateSnapshot({
-      imagePath: dest.uri,
+      imagePath: canonicalPath,
       username: row.user?.username,
       habit,
       postedAt: new Date(row.logged_at).getTime(),
@@ -103,11 +141,11 @@ async function doRefresh() {
   }
 }
 
-function cleanupOld(dir: string, keepUri: string) {
+function cleanupOld(dir: string, keepName: string) {
   try {
     const d = new Directory(dir);
     for (const item of d.list()) {
-      if (item instanceof File && item.name.startsWith("snap-") && item.uri !== keepUri) {
+      if (item instanceof File && item.name.startsWith("snap-") && item.name !== keepName) {
         item.delete();
       }
     }
