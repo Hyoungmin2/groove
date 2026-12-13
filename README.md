@@ -103,4 +103,4 @@ supabase/migrations/           -- incremental auth/profile/grants migrations
 
 | Home feed | Camera / snap flow | Routine detail | Home-screen widget |
 | --- | --- | --- | --- |
-| ![Home feed showing friends' latest snaps](screenshots/home_feed.png) | ![Camera screen with routine/habit picker](screenshots/camera_flow.png) | ![Profile routines list](screenshots/routine_detail.png) | ![Home-screen widget showing a friend's latest snap](screenshots/widget.png) |
+| <img src="screenshots/home_feed.png" width="200" alt="Home feed showing friends' latest snaps"> | <img src="screenshots/camera_flow.png" width="200" alt="Camera screen with routine/habit picker"> | <img src="screenshots/routine_detail.png" width="200" alt="Profile routines list"> | <img src="screenshots/widget.png" width="200" alt="Home-screen widget showing a friend's latest snap"> |
