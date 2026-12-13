@@ -101,5 +101,6 @@ supabase/migrations/           -- incremental auth/profile/grants migrations
 
 ## Screenshots
 
-<!-- TODO: add 3–4 screenshots here (home feed, camera/snap flow, routine
-     detail, home-screen widget) before sharing this repo externally. -->
+| Home feed | Camera / snap flow | Routine detail | Home-screen widget |
+| --- | --- | --- | --- |
+| ![Home feed showing friends' latest snaps](screenshots/home_feed.png) | ![Camera screen with routine/habit picker](screenshots/camera_flow.png) | ![Profile routines list](screenshots/routine_detail.png) | ![Home-screen widget showing a friend's latest snap](screenshots/widget.png) |
