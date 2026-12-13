@@ -1,0 +1,51 @@
+diff --git a/node_modules/expo-widgets/build/Widgets.js b/node_modules/expo-widgets/build/Widgets.js
+index cc1efce..36a7827 100644
+--- a/node_modules/expo-widgets/build/Widgets.js
++++ b/node_modules/expo-widgets/build/Widgets.js
+@@ -5,7 +5,17 @@ import ExpoWidgetsModule from './ExpoWidgets';
+  */ export class Widget {
+     /** @hidden */ nativeWidgetObject;
+     constructor(name, layout, initialProps){
+-        this.nativeWidgetObject = new ExpoWidgetsModule.Widget(name, layout, initialProps);
++        // BUGFIX: the main app process can only receive `layout` as a live JS
++        // function reference (TS lies about it being a string). Passing that
++        // straight to the native module makes it get coerced into some
++        // non-empty-but-useless string, which permanently overwrites (shadows)
++        // the real, correct layout string that the special widget-bundle build
++        // step already embedded in the app bundle (ExpoWidgetsLayoutRegistry.json)
++        // -- WidgetsLayoutRegistry.layout(for:) prefers a non-empty stored
++        // string over the embedded one. Passing an empty string here instead
++        // means native storage never shadows the embedded layout, so the
++        // widget extension always renders using the up-to-date bundled layout.
++        this.nativeWidgetObject = new ExpoWidgetsModule.Widget(name, '', initialProps);
+     }
+     /**
+    * Force reloads the widget, causing it to refresh its content and timeline.
+diff --git a/node_modules/expo-widgets/ios/Widgets/WidgetsLayoutRegistry.swift b/node_modules/expo-widgets/ios/Widgets/WidgetsLayoutRegistry.swift
+index f499bdc..5bae263 100644
+--- a/node_modules/expo-widgets/ios/Widgets/WidgetsLayoutRegistry.swift
++++ b/node_modules/expo-widgets/ios/Widgets/WidgetsLayoutRegistry.swift
+@@ -7,14 +7,19 @@ private struct EmbeddedWidget {
+ 
+ public enum WidgetsLayoutRegistry {
+   public static func layout(for name: String) -> String? {
+-    if let layout = WidgetsStorage.getString(forKey: "__expo_widgets_\(name)_layout"),
+-       !layout.isEmpty {
+-      return layout
+-    }
++    // Prefer the embedded (freshly built) bundle layout over any stored
++    // shadow value: the main app's createWidget() call passes an empty
++    // string as the layout (see expo-widgets/build/Widgets.js patch), so
++    // WidgetsStorage never legitimately holds a real layout -- but prefer
++    // embedded first anyway as a safety net.
+     if let embeddedWidget = embeddedWidgets[name],
+        !embeddedWidget.layout.isEmpty {
+       return embeddedWidget.layout
+     }
++    if let layout = WidgetsStorage.getString(forKey: "__expo_widgets_\(name)_layout"),
++       !layout.isEmpty {
++      return layout
++    }
+     return nil
+   }
+ 

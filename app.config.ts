@@ -71,12 +71,13 @@ const config: ExpoConfig = {
         groupIdentifier: "group.com.hyoungminchoi.groove",
         widgets: [
           {
-            name: "FriendSnap",
+            name: "FriendSnapV2",
             displayName: "Groove",
             description: "Your friends' latest snaps",
             ios: {
               supportedFamilies: ["systemSmall", "systemLarge"],
               contentMarginsDisabled: true,
+              initialLayout: "./src/widgets/FriendSnapWidget.tsx",
             },
             android: null,
           },

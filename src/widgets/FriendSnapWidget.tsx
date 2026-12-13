@@ -104,4 +104,4 @@ const FriendSnapWidget = (props: FriendSnapProps, env: WidgetEnvironment) => {
   );
 };
 
-export default createWidget<FriendSnapProps>("FriendSnap", FriendSnapWidget);
+export default createWidget<FriendSnapProps>("FriendSnapV2", FriendSnapWidget);

@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { Directory, File } from "expo-file-system";
+import * as ImageManipulator from "expo-image-manipulator";
 import { supabase } from "./supabase";
 import { getSignedPhotoUrls } from "./photos";
 import type { FriendSnapProps } from "../widgets/FriendSnapWidget";
@@ -24,17 +25,10 @@ type WidgetModule = {
 let cached: WidgetModule | null | undefined;
 
 function loadWidget(): WidgetModule | null {
-  if (cached !== undefined) {
-    console.log("[widget] loadWidget: returning cached value, is null?", cached === null);
-    return cached;
-  }
+  if (cached !== undefined) return cached;
   cached = null;
-  if (Platform.OS !== "ios") {
-    console.log("[widget] loadWidget: not iOS, Platform.OS =", Platform.OS);
-    return cached;
-  }
+  if (Platform.OS !== "ios") return cached;
   if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) {
-    console.log("[widget] loadWidget: running in Expo Go (StoreClient)");
     return cached; // Expo Go
   }
   try {
@@ -42,10 +36,9 @@ function loadWidget(): WidgetModule | null {
     // Requiring the widget file also registers its layout with the extension.
     const widget = require("../widgets/FriendSnapWidget").default;
     const { widgetsDirectory } = require("expo-widgets");
-    console.log("[widget] loadWidget: widget truthy?", !!widget, "widgetsDirectory:", widgetsDirectory);
     if (widget && widgetsDirectory) cached = { widget, widgetsDirectory };
   } catch (e) {
-    console.log("[widget] not available:", (e as Error).message, (e as Error).stack);
+    console.log("[widget] not available:", (e as Error).message);
   }
   return cached;
 }
@@ -85,7 +78,6 @@ async function doRefresh() {
       mod.widget.updateSnapshot({});
       return;
     }
-    console.log("[widget] latest id:", data.id, "lastLogId:", lastLogId);
     if (data.id === lastLogId) return; // already showing this one
 
     const row = data as any;
@@ -114,21 +106,27 @@ async function doRefresh() {
     if (!dest.exists || dest.size === 0) {
       if (dest.exists) dest.delete();
       await File.downloadFileAsync(signed, dest);
-    }
-    console.log("[widget] final dest.uri:", dest.uri, "size:", dest.size, "exists:", dest.exists);
-    try {
-      const buf = await dest.arrayBuffer();
-      const bytes = new Uint8Array(buf);
-      const head = Array.from(bytes.slice(0, 4)).map((b) => b.toString(16).padStart(2, "0")).join(" ");
-      const tail = Array.from(bytes.slice(-2)).map((b) => b.toString(16).padStart(2, "0")).join(" ");
-      console.log("[widget] byte check - length:", bytes.length, "head:", head, "tail:", tail);
-    } catch (e) {
-      console.log("[widget] byte check failed:", (e as Error).message);
+      // The widget extension has a much tighter memory/time budget than the
+      // main app. Handing its native Image view a full-resolution photo
+      // (1-2+ MB) made decoding it hang past that budget, so iOS silently
+      // kept showing a stale placeholder forever instead of ever finishing
+      // a real render. Downscale before writing into the shared App Group
+      // directory the widget reads from.
+      try {
+        const manipulated = await ImageManipulator.manipulateAsync(
+          dest.uri,
+          [{ resize: { width: 480 } }],
+          { compress: 0.6, format: ImageManipulator.SaveFormat.JPEG }
+        );
+        const resizedBytes = await new File(manipulated.uri).arrayBuffer();
+        await dest.write(new Uint8Array(resizedBytes));
+      } catch (e) {
+        console.log("[widget] resize failed, using original full-size photo:", (e as Error).message);
+      }
     }
     cleanupOld(dir, dest.name);
 
     const habit = row.habit ? `${row.habit.emoji ?? ""} ${row.habit.name}`.trim() : undefined;
-    console.log("[widget] calling updateSnapshot with imagePath:", canonicalPath);
     mod.widget.updateSnapshot({
       imagePath: canonicalPath,
       username: row.user?.username,
