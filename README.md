@@ -95,6 +95,28 @@ native dependency or widget change), since that changes the app's native
      Fixed by renaming the widget kind (`FriendSnap` → `FriendSnapV2`) so
      iOS treats it as an entirely new widget with no cache to collide with.
 
+- **A private habit's logs, captions, and photos were readable by followers
+  anyway.** Setting a habit to `is_private` correctly hid its *name*, but
+  not the photos logged under it. The `habit_logs` SELECT policy tried to
+  exclude private habits with a subquery
+  (`not exists (select 1 from habits h where h.id = ... and h.is_private)`),
+  but that subquery runs under the *caller's* role and is itself subject to
+  `habits`' own RLS -- whose follower-read policy already requires
+  `not habits.is_private`. So for a private habit, a follower's subquery
+  always saw 0 rows regardless of the real flag, "not exists" was always
+  true, and the exclusion never fired. The `habit-photos` storage policy
+  didn't check `is_private` at all, so a private habit's photos were
+  readable by any accepted follower outright. Fixed with two
+  `SECURITY DEFINER` helper functions (`habit_is_private`,
+  `photo_url_is_private`), owned by the same role that owns
+  `habits`/`habit_logs` so they bypass RLS the same way the table owner
+  already does, used by both policies instead of the broken self-referential
+  checks -- see `supabase/migrations/006_private_habits_fix.sql` (run this
+  once on an existing project; `schema.sql` already has the fix for new
+  ones). Verified by reproducing the leak and the fix against a real
+  Postgres instance running this repo's schema, plus a regression check
+  that non-private habits are still visible to followers as expected.
+
 ## One-time Supabase setup
 
 1. Create a Supabase project at supabase.com.
