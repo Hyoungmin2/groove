@@ -117,6 +117,50 @@ revoke select on public.users from authenticated;
 grant select (id, username, first_name, last_name, avatar_url, bio, cover_url, created_at)
   on public.users to authenticated;
 
+-- Privacy helper functions ------------------------------------------------
+-- A policy's subquery against another RLS-protected table runs under the
+-- CALLING role and is itself subject to that table's own RLS -- it is NOT
+-- automatically bypassed just because it lives inside someone else's
+-- policy. A naive "is this habit private?" check from within the
+-- habit_logs policy (`exists (select 1 from habits h where ... and
+-- h.is_private)`) silently breaks for exactly this reason: habits' own
+-- follower-read policy already excludes private rows, so a follower's
+-- subquery sees 0 rows whether or not the habit is actually private, and
+-- an exclusion written as "not exists (...)" ends up always true. These
+-- SECURITY DEFINER functions are owned by the same role that owns
+-- `habits`/`habit_logs` (table owners aren't subject to RLS by default,
+-- and neither is a SECURITY DEFINER function running as that owner), so
+-- they report the real is_private flag regardless of who's asking.
+create or replace function public.habit_is_private(_habit_id uuid)
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select coalesce(is_private, false) from public.habits where id = _habit_id;
+$$;
+
+revoke all on function public.habit_is_private(uuid) from public;
+grant execute on function public.habit_is_private(uuid) to authenticated;
+
+create or replace function public.photo_url_is_private(_photo_url text)
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select coalesce(h.is_private, false)
+  from public.habit_logs hl
+  join public.habits h on h.id = hl.habit_id
+  where hl.photo_url = _photo_url
+  limit 1;
+$$;
+
+revoke all on function public.photo_url_is_private(text) from public;
+grant execute on function public.photo_url_is_private(text) to authenticated;
+
 -- habits: readable by the owner AND by anyone who follows them (needed so a
 -- friend tapping a photo in the feed can open Habit Detail/Archive and see
 -- the habit name/emoji, not just the photos from habit_logs); writable only
@@ -155,10 +199,7 @@ create policy "habit_logs readable by owner or followers"
           and f.following_id = habit_logs.user_id
           and f.status = 'accepted'
       )
-      and not exists (
-        select 1 from public.habits h
-        where h.id = habit_logs.habit_id and h.is_private
-      )
+      and not public.habit_is_private(habit_logs.habit_id)
     )
   );
 
@@ -238,11 +279,14 @@ create policy "habit photos readable by owner or followers"
     bucket_id = 'habit-photos'
     and (
       (storage.foldername(name))[1] = auth.uid()::text
-      or exists (
-        select 1 from public.follows f
-        where f.follower_id = auth.uid()
-          and f.following_id = (storage.foldername(name))[1]::uuid
-          and f.status = 'accepted'
+      or (
+        exists (
+          select 1 from public.follows f
+          where f.follower_id = auth.uid()
+            and f.following_id = (storage.foldername(name))[1]::uuid
+            and f.status = 'accepted'
+        )
+        and not public.photo_url_is_private(name)
       )
     )
   );
