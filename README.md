@@ -70,6 +70,31 @@ Expo Go; a full rebuild is only needed when native code changes (e.g. a new
 native dependency or widget change), since that changes the app's native
 "fingerprint" and what OTA updates it can load.
 
+## Notable fixes
+
+- **Widget showed a black/placeholder image instead of the real photo.**
+  Four separate issues stacked on top of each other, found and fixed one at
+  a time:
+  1. `app.config.ts`'s `expo-widgets` plugin config was missing
+     `ios.initialLayout`, so the widget's compiled layout bundle was always
+     empty.
+  2. `expo-widgets`' `Widget` constructor passed a live JS function
+     reference (not a real string) as the native "layout" argument; it got
+     coerced into a garbage string that permanently shadowed the correct
+     embedded layout in shared `UserDefaults`. Patched via
+     `patches/expo-widgets+58.0.29.patch` (kept applied automatically
+     through `postinstall: patch-package`).
+  3. A full-resolution photo (1.5MB+) blew past the widget extension's much
+     tighter memory/time budget during image decode, so iOS silently kept
+     showing the stale placeholder forever instead of ever finishing a real
+     render. Fixed by downscaling to 480px width / 0.6 JPEG quality
+     (`expo-image-manipulator`) before writing the photo into the widget's
+     shared App Group directory (`src/lib/widget.ts`).
+  4. An iOS-level cache tied to the widget's "kind" identifier persisted
+     stale content across app reinstalls, even after a full device reboot.
+     Fixed by renaming the widget kind (`FriendSnap` → `FriendSnapV2`) so
+     iOS treats it as an entirely new widget with no cache to collide with.
+
 ## One-time Supabase setup
 
 1. Create a Supabase project at supabase.com.
